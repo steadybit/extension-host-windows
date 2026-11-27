@@ -29,11 +29,6 @@ import (
 func main() {
 	extlogging.InitZeroLog()
 
-	// Attacks are stopped through their job objects only, so without it their processes would outlive the extension.
-	if err := utils.KillChildProcessesOnExit(); err != nil {
-		log.Fatal().Err(err).Msg("failed to set up the job object for the attack processes")
-	}
-
 	// Export OpenTelemetry traces when an OTLP endpoint is configured, so an
 	// operator debugging a slow or timing-out action can see what happened inside
 	// this extension. Off, and free, until OTEL_EXPORTER_OTLP_ENDPOINT is set —
@@ -58,6 +53,13 @@ func main() {
 			log.Warn().Err(err).Msg("OpenTelemetry shutdown failed")
 		}
 	})
+
+	// Attacks are stopped through their job objects only, so without it their processes would outlive the extension.
+	// Set up once the service handler runs, so a failure stops the service instead of looking like a crash, which the
+	// service manager would answer with a restart.
+	if err := utils.KillChildProcessesOnExit(); err != nil {
+		log.Fatal().Err(err).Msg("failed to set up the job object for the attack processes")
+	}
 
 	extbuild.PrintBuildInformation()
 	extruntime.LogRuntimeInformation(zerolog.InfoLevel)
