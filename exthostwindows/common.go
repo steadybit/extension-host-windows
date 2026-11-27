@@ -93,6 +93,8 @@ func RegisterQosPolicyCleanup() func() {
 	stop := make(chan struct{})
 
 	go func() {
+		// A crashed extension may have left policies behind, so the first cleanup runs right away.
+		network.CleanupQosPolicies()
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
 		for {

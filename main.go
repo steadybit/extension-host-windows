@@ -60,6 +60,8 @@ func main() {
 	if err := utils.KillChildProcessesOnExit(); err != nil {
 		log.Fatal().Err(err).Msg("failed to set up the job object for the attack processes")
 	}
+	// The effects of other attacks end with their processes, a time travel has to be reverted.
+	exthostwindows.RevertLeftoverTimeTravel()
 
 	extbuild.PrintBuildInformation()
 	extruntime.LogRuntimeInformation(zerolog.InfoLevel)

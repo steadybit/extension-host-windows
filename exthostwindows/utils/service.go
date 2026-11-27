@@ -44,6 +44,17 @@ func StartService(name string, timeout time.Duration) error {
 	})
 }
 
+// ServiceRunning reports whether the given service is running or starting.
+func ServiceRunning(name string) (bool, error) {
+	running := false
+	err := withService(name, func(s *mgr.Service) error {
+		status, err := s.Query()
+		running = status.State == svc.Running || status.State == svc.StartPending
+		return err
+	})
+	return running, err
+}
+
 // AwaitServiceRunning waits until the given service exists and is running, e.g. a driver service installed on demand.
 // It stops waiting when ctx ends, e.g. because the process that installs the service exited.
 func AwaitServiceRunning(ctx context.Context, name string, timeout time.Duration) error {

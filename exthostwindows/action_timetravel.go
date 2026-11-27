@@ -1,12 +1,15 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Steadybit GmbH
+
 package exthostwindows
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/steadybit/action-kit/go/action_kit_api/v2"
 	"github.com/steadybit/action-kit/go/action_kit_sdk"
@@ -30,6 +33,7 @@ type timeTravelAction struct {
 }
 
 type TimeTravelActionState struct {
+	ExecutionId   uuid.UUID
 	DisableNtp    bool
 	Offset        time.Duration
 	OffsetApplied bool
@@ -138,6 +142,7 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 		}, nil
 	}
 	state.DisableNtp = extutil.ToBool(request.Config["disableNtp"])
+	state.ExecutionId = request.ExecutionId
 
 	return nil, nil
 }
@@ -145,62 +150,65 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 // Start is called to start the action
 // You can mutate the state here.
 // You can use the result to return messages/errors/metrics or artifacts
-func (a *timeTravelAction) Start(ctx context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
+func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
+	existing, _, err := loadTimeTravelRecord()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the record of a running time travel: %w", err)
+	}
+	if existing != nil {
+		return nil, fmt.Errorf("another time travel by %s is still applied", existing.ExecutionId)
+	}
+
+	stopService := false
 	if state.DisableNtp {
+		running, err := timeServiceRunning()
+		if err != nil {
+			return nil, fmt.Errorf("failed to check the time service: %w", err)
+		}
+		stopService = running
+	}
+
+	// Recorded before anything changes, so that a crash at any point leaves a record to revert.
+	record := timeTravelRecord{ExecutionId: state.ExecutionId, Offset: state.Offset, RealTime: time.Now(), Tick: tickCount(), StoppedTimeService: stopService}
+	if err := saveTimeTravelRecord(record); err != nil {
+		return nil, fmt.Errorf("failed to record the time travel: %w", err)
+	}
+
+	if stopService {
 		log.Info().Msg("Blocking NTP traffic")
 		if err := stopTimeService(); err != nil {
 			log.Error().Err(err).Msg("Failed to block NTP traffic.")
-			return nil, err
+			return nil, errors.Join(err, revertTimeTravel(context.Background(), record, true))
 		}
 	}
 
 	log.Info().Dur("offset", state.Offset).Msg("Adjusting time")
 	if err := shiftSystemTime(state.Offset); err != nil {
 		log.Error().Err(err).Msg("Failed to adjust time.")
-		// Stop skips everything while no offset is applied, so the time service would otherwise stay stopped.
-		if state.DisableNtp {
-			if startErr := startTimeService(); startErr != nil {
-				err = errors.Join(err, fmt.Errorf("failed to unblock NTP traffic: %w", startErr))
-			}
-		}
-		return nil, err
+		return nil, errors.Join(err, revertTimeTravel(context.Background(), record, true))
 	}
 
 	state.OffsetApplied = true
 	return nil, nil
 }
 
-// Stop is called to stop the action
-// It will be called even if the start method did not complete successfully.
-// It should be implemented in a immutable way, as the agent might to retries if the stop method timeouts.
-// You can use the result to return messages/errors/metrics or artifacts
+// Stop reverts the time travel of its execution, as long as its record exists. It may run more than once, e.g. when the
+// agent retries it, and after the extension already reverted the time travel at startup.
 func (a *timeTravelAction) Stop(ctx context.Context, state *TimeTravelActionState) (*action_kit_api.StopResult, error) {
-	if !state.OffsetApplied {
-		log.Info().Msg("No offset applied, skipping revert.")
+	record, sameBoot, err := loadTimeTravelRecord()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the record of the time travel: %w", err)
+	}
+	if record == nil || record.ExecutionId != state.ExecutionId {
+		log.Info().Msg("No time travel of this execution applied, skipping revert.")
 		return nil, nil
 	}
 
 	log.Info().Msg("Adjusting time back.")
-	if state.DisableNtp {
-		log.Info().Msg("Unblocking NTP traffic.")
-		if err := startTimeService(); err != nil {
-			log.Error().Err(err).Msg("Failed to unblock NTP traffic.")
-			return nil, err
-		}
-	}
-
-	if err := shiftSystemTime(-state.Offset); err != nil {
+	if err := revertTimeTravel(ctx, *record, sameBoot); err != nil {
 		log.Error().Err(err).Msg("Failed to revert time adjustment.")
 		return nil, err
 	}
-
-	output, err := exec.CommandContext(ctx, utils.SystemExecutable("w32tm.exe"), "/resync").CombinedOutput()
-	if err != nil {
-		log.Error().Err(err).Msgf("Failed to resync time using NTP: %s", output)
-		return nil, err
-	}
-
-	log.Info().Msgf("%s", output)
 
 	state.OffsetApplied = false
 	return nil, nil
