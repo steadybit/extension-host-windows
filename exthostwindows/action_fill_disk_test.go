@@ -263,7 +263,7 @@ func TestStartDevzeroIntoDd(t *testing.T) {
 			executionId := uuid.New()
 			t.Cleanup(func() { _ = utils.StopAttackProcesses(executionId, 0) })
 
-			err := startDevzeroIntoDd(executionId, tt.devzero, tt.dd)
+			err := startDevzeroIntoDd(executionId, tt.devzero, tt.dd, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
