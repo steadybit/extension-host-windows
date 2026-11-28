@@ -151,6 +151,7 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
 	timeTravelLock.Lock()
 	defer timeTravelLock.Unlock()
+	revertLeftoverTimeTravelLocked()
 	existing, sameBoot, err := loadTimeTravelRecord()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the record of a running time travel: %w", err)

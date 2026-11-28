@@ -110,6 +110,7 @@ type timeTravelFakes struct {
 func newTimeTravelFakes(t *testing.T) *timeTravelFakes {
 	f := &timeTravelFakes{clock: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC), tick: time.Hour, running: true}
 	replace(t, &timeTravelKeyPath, `SOFTWARE\Steadybit GmbH\WindowsHostExtension\TimeTravelTest-`+uuid.NewString())
+	replace(t, &leftoverChecked, false)
 	t.Cleanup(func() { _ = deleteTimeTravelRecord() })
 	replace(t, &stopTimeService, func() error { f.calls = append(f.calls, "stop service"); f.running = false; return nil })
 	replace(t, &startTimeService, func() error {
@@ -226,6 +227,7 @@ func TestRevertLeftoverTimeTravel(t *testing.T) {
 		// The extension crashed and starts again 2 minutes later.
 		f.tick += 2 * time.Minute
 		f.calls = nil
+		leftoverChecked = false // the extension starts again
 		RevertLeftoverTimeTravel()
 
 		assert.Equal(t, []string{"set time", "start service", "resync"}, f.calls)
@@ -242,6 +244,7 @@ func TestRevertLeftoverTimeTravel(t *testing.T) {
 
 		f.resyncErr = errors.New("no time source")
 		f.calls = nil
+		leftoverChecked = false // the extension starts again
 		RevertLeftoverTimeTravel()
 		assert.Equal(t, []string{"start service", "resync"}, f.calls, "the tick count of another boot must not set the clock")
 		assert.Nil(t, currentRecord(t), "the running time service corrects the clock by itself, nothing is left to retry")
@@ -280,6 +283,18 @@ func TestActionTimeTravel_StartRevertsATimeTravelFromBeforeAReboot(t *testing.T)
 	_, err = (&timeTravelAction{}).Start(context.Background(), &state)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"start service", "resync", "stop service", "set time"}, f.calls)
+	assert.Equal(t, state.ExecutionId, currentRecord(t).ExecutionId)
+}
+
+func TestRevertLeftoverTimeTravel_KeepsATimeTravelStartedBeforeIt(t *testing.T) {
+	f := newTimeTravelFakes(t)
+	state := newTimeTravelState()
+	_, err := (&timeTravelAction{}).Start(context.Background(), &state)
+	require.NoError(t, err)
+
+	f.calls = nil
+	RevertLeftoverTimeTravel()
+	assert.Empty(t, f.calls)
 	assert.Equal(t, state.ExecutionId, currentRecord(t).ExecutionId)
 }
 

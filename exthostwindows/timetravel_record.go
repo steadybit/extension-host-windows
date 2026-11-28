@@ -32,6 +32,9 @@ const resyncTimeout = 30 * time.Second
 // timeTravelLock serializes the starts and stops of time travels with the revert at startup.
 var timeTravelLock sync.Mutex
 
+// leftoverChecked is whether this run of the extension looked for a leftover time travel. Guarded by timeTravelLock.
+var leftoverChecked bool
+
 var (
 	setSystemTime = utils.SetSystemTime
 	// Unlike the clock, nothing sets the tick count, and it counts while the host sleeps.
@@ -209,6 +212,16 @@ func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) er
 func RevertLeftoverTimeTravel() {
 	timeTravelLock.Lock()
 	defer timeTravelLock.Unlock()
+	revertLeftoverTimeTravelLocked()
+}
+
+// revertLeftoverTimeTravelLocked runs once, at startup or before the first time travel, whichever comes first, so a
+// time travel started after the extension came up is never taken for a leftover.
+func revertLeftoverTimeTravelLocked() {
+	if leftoverChecked {
+		return
+	}
+	leftoverChecked = true
 	record, sameBoot, err := loadTimeTravelRecord()
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to read the record of a time travel")
