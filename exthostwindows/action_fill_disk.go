@@ -97,7 +97,7 @@ func (o *FillDiskOpts) DdArgs() []string {
 	allocationInMB := BytesToMegabytes(o.ByteSize)
 
 	if uint64(o.BlockSize) > allocationInMB {
-		o.BlockSize = uint(allocationInMB)
+		o.BlockSize = max(uint(allocationInMB), 1)
 	}
 
 	numberOfBlocks := o.ByteSize / uint64(o.BlockSize)
@@ -370,6 +370,7 @@ func (a *fillDiskAction) Prepare(ctx context.Context, state *FillDiskActionState
 func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) (*action_kit_api.StartResult, error) {
 	opts := &state.StressOpts
 	executable := resolveExecutable("coreutils", "STEADYBIT_COREUTILS")
+	var ddArgs []string
 	if opts.Method == OverTime {
 		if err := utils.IsExecutableOperational(executable, "dd", "--help"); err != nil {
 			return nil, err
@@ -377,6 +378,7 @@ func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) 
 		if err := utils.IsExecutableOperational("devzero", "--help"); err != nil {
 			return nil, err
 		}
+		ddArgs = opts.DdArgs()
 	}
 
 	file, err := utils.CreateDeleteOnCloseFile(opts.FilePath)
@@ -389,12 +391,11 @@ func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) 
 		err = file.Truncate(int64(opts.ByteSize))
 		message = fmt.Sprintf("Filled %d MB at once with %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath)
 	} else {
-		args := opts.DdArgs()
-		ddCmd := exec.Command(executable, args...)
+		ddCmd := exec.Command(executable, ddArgs...)
 		devzeroCmd := exec.Command("devzero") //NOSONAR the installer adds the folder of devzero to PATH
 		log.Info().Msgf("Running command: %s, %s.", ddCmd.Path, ddCmd.Args)
 		err = startDevzeroIntoDd(state.ExecutionId, devzeroCmd, ddCmd, file)
-		message = fmt.Sprintf("Filling %d MB over time with %s: %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath, strings.Join(args, " "))
+		message = fmt.Sprintf("Filling %d MB over time with %s: %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath, strings.Join(ddArgs, " "))
 	}
 	if err != nil {
 		_ = file.Close()
@@ -407,13 +408,18 @@ func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) 
 
 func (a *fillDiskAction) Stop(_ context.Context, state *FillDiskActionState) (*action_kit_api.StopResult, error) {
 	// dd holds the fill file as well, the file is deleted once dd and the extension closed it.
-	if err := utils.StopAttackProcesses(state.ExecutionId, 0); err != nil {
+	err := utils.StopAttackProcesses(state.ExecutionId, 0)
+	file, ok := a.fillFiles.LoadAndDelete(state.ExecutionId)
+	if ok {
+		if closeErr := file.(*os.File).Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to remove the fill file: %w", closeErr))
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
-	if file, ok := a.fillFiles.LoadAndDelete(state.ExecutionId); ok {
-		if err := file.(*os.File).Close(); err != nil {
-			return nil, fmt.Errorf("failed to remove the fill file: %w", err)
-		}
+	if !ok {
+		return nil, nil
 	}
 	return &action_kit_api.StopResult{Messages: infoMessage("Removed the fill file.")}, nil
 }

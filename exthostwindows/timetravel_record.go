@@ -91,31 +91,42 @@ func loadTimeTravelRecord() (*timeTravelRecord, bool, error) {
 	}
 	defer func() { _ = key.Close() }()
 
+	r, err := readTimeTravelRecord(key)
+	if err != nil {
+		// The record is complete before the clock changes, so an incomplete one belongs to a time travel that changed
+		// nothing, e.g. because the extension crashed while writing it.
+		log.Warn().Err(err).Msg("Removing an incomplete record of a time travel")
+		return nil, false, deleteTimeTravelRecord()
+	}
+
+	sameBoot, err := registry.OpenKey(key, sameBootKey, registry.QUERY_VALUE)
+	if err == nil {
+		_ = sameBoot.Close()
+	}
+	return r, err == nil, nil
+}
+
+func readTimeTravelRecord(key registry.Key) (*timeTravelRecord, error) {
 	executionId, _, err := key.GetStringValue("ExecutionId")
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	r := timeTravelRecord{}
 	if r.ExecutionId, err = uuid.Parse(executionId); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	offset, _, offsetErr := key.GetIntegerValue("Offset")
 	realTime, _, realTimeErr := key.GetIntegerValue("RealTime")
 	tick, _, tickErr := key.GetIntegerValue("Tick")
 	stoppedTimeService, _, stoppedErr := key.GetIntegerValue("StoppedTimeService")
 	if err := errors.Join(offsetErr, realTimeErr, tickErr, stoppedErr); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	r.Offset = time.Duration(offset)
 	r.RealTime = time.Unix(0, int64(realTime))
 	r.Tick = time.Duration(tick)
 	r.StoppedTimeService = stoppedTimeService == 1
-
-	sameBoot, err := registry.OpenKey(key, sameBootKey, registry.QUERY_VALUE)
-	if err == nil {
-		_ = sameBoot.Close()
-	}
-	return &r, err == nil, nil
+	return &r, nil
 }
 
 func deleteTimeTravelRecord() error {
@@ -171,7 +182,13 @@ func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) er
 		}
 	}
 
-	if running, _ := timeServiceRunning(); running {
+	running, err := timeServiceRunning()
+	switch {
+	case err != nil && clockSet:
+		log.Warn().Err(err).Msg("Failed to check the time service, skipping the resynchronization")
+	case err != nil:
+		errs = append(errs, fmt.Errorf("failed to check the time service: %w", err))
+	case running:
 		output, err := resyncTime(ctx)
 		switch {
 		case err == nil:
@@ -181,7 +198,7 @@ func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) er
 		default:
 			errs = append(errs, fmt.Errorf("failed to resynchronize the time: %w: %s", err, output))
 		}
-	} else if !clockSet {
+	case !clockSet:
 		errs = append(errs, errors.New("cannot correct the clock: the host restarted during the time travel and the time service is not running"))
 	}
 

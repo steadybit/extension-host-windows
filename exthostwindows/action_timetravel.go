@@ -151,12 +151,25 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
 	timeTravelLock.Lock()
 	defer timeTravelLock.Unlock()
-	existing, _, err := loadTimeTravelRecord()
+	existing, sameBoot, err := loadTimeTravelRecord()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the record of a running time travel: %w", err)
 	}
-	if existing != nil {
+	if existing != nil && sameBoot {
 		return nil, fmt.Errorf("another time travel by %s is still applied", existing.ExecutionId)
+	}
+	if existing != nil {
+		// Only the time service can still correct a time travel from before a reboot, and every startup asks it to.
+		// Keeping the record until then would block all time travels on hosts where it cannot.
+		log.Warn().Str("executionId", existing.ExecutionId.String()).Dur("offset", existing.Offset).Msg("Dropping a time travel from before a reboot that the time service has not corrected, the clock may still be off by its offset")
+		if existing.StoppedTimeService {
+			if err := startTimeService(); err != nil {
+				log.Warn().Err(err).Msg("Failed to start the time service that the dropped time travel stopped")
+			}
+		}
+		if err := deleteTimeTravelRecord(); err != nil {
+			return nil, fmt.Errorf("failed to remove the record of a time travel from before a reboot: %w", err)
+		}
 	}
 
 	stopService := false
@@ -171,7 +184,7 @@ func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState
 	// Recorded before anything changes, so that a crash at any point leaves a record to revert.
 	record := timeTravelRecord{ExecutionId: state.ExecutionId, Offset: state.Offset, RealTime: time.Now(), Tick: tickCount(), StoppedTimeService: stopService}
 	if err := saveTimeTravelRecord(record); err != nil {
-		return nil, fmt.Errorf("failed to record the time travel: %w", err)
+		return nil, fmt.Errorf("failed to record the time travel: %w", errors.Join(err, deleteTimeTravelRecord()))
 	}
 
 	if stopService {

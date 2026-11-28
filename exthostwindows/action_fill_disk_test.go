@@ -3,6 +3,7 @@ package exthostwindows
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -263,7 +264,11 @@ func TestStartDevzeroIntoDd(t *testing.T) {
 			executionId := uuid.New()
 			t.Cleanup(func() { _ = utils.StopAttackProcesses(executionId, 0) })
 
-			err := startDevzeroIntoDd(executionId, tt.devzero, tt.dd, nil)
+			out, err := os.Create(filepath.Join(t.TempDir(), "out"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = out.Close() })
+
+			err = startDevzeroIntoDd(executionId, tt.devzero, tt.dd, out)
 
 			if tt.wantErr {
 				require.Error(t, err)

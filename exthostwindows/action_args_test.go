@@ -29,6 +29,12 @@ func TestFillDiskOpts_DdArgs(t *testing.T) {
 			want:          []string{"dd", "iflag=fullblock", "bs=3M", "count=1"},
 			wantBlockSize: 3,
 		},
+		{
+			name:          "over time with less than a megabyte",
+			opts:          FillDiskOpts{ByteSize: 500_000, BlockSize: 5},
+			want:          []string{"dd", "iflag=fullblock", "bs=1M", "count=0"},
+			wantBlockSize: 1,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -245,6 +245,38 @@ func TestRevertLeftoverTimeTravel(t *testing.T) {
 	})
 }
 
+func TestActionTimeTravel_StartDropsATimeTravelFromBeforeAReboot(t *testing.T) {
+	f := newTimeTravelFakes(t)
+	old := newTimeTravelState()
+	_, err := (&timeTravelAction{}).Start(context.Background(), &old)
+	require.NoError(t, err)
+	require.NoError(t, registry.DeleteKey(registry.LOCAL_MACHINE, timeTravelKeyPath+`\`+sameBootKey), "stands in for the reboot")
+
+	f.calls = nil
+	state := newTimeTravelState()
+	_, err = (&timeTravelAction{}).Start(context.Background(), &state)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"start service", "stop service", "set time"}, f.calls, "the time service the dropped time travel stopped runs again")
+	record, sameBoot, err := loadTimeTravelRecord()
+	require.NoError(t, err)
+	assert.Equal(t, state.ExecutionId, record.ExecutionId)
+	assert.True(t, sameBoot)
+	assert.True(t, record.StoppedTimeService)
+}
+
+func TestLoadTimeTravelRecord_RemovesAnIncompleteRecord(t *testing.T) {
+	newTimeTravelFakes(t)
+	// e.g. the extension crashed between creating the key and writing its values
+	key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, timeTravelKeyPath, registry.ALL_ACCESS)
+	require.NoError(t, err)
+	require.NoError(t, key.SetStringValue("ExecutionId", uuid.NewString()))
+	require.NoError(t, key.Close())
+
+	assert.Nil(t, currentRecord(t))
+	_, err = registry.OpenKey(registry.LOCAL_MACHINE, timeTravelKeyPath, registry.QUERY_VALUE)
+	assert.ErrorIs(t, err, registry.ErrNotExist)
+}
+
 func TestActionTimeTravel_Start_failedShiftUnblocksNtp(t *testing.T) {
 	f := newTimeTravelFakes(t)
 	f.setTimeErr = errors.New("privilege not held")
