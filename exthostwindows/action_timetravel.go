@@ -151,25 +151,12 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
 	timeTravelLock.Lock()
 	defer timeTravelLock.Unlock()
-	existing, sameBoot, err := loadTimeTravelRecord()
+	existing, _, err := loadTimeTravelRecord()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the record of a running time travel: %w", err)
 	}
-	if existing != nil && sameBoot {
-		return nil, fmt.Errorf("another time travel by %s is still applied", existing.ExecutionId)
-	}
 	if existing != nil {
-		// Only the time service can still correct a time travel from before a reboot, and every startup asks it to.
-		// Keeping the record until then would block all time travels on hosts where it cannot.
-		log.Warn().Str("executionId", existing.ExecutionId.String()).Dur("offset", existing.Offset).Msg("Dropping a time travel from before a reboot that the time service has not corrected, the clock may still be off by its offset")
-		if existing.StoppedTimeService {
-			if err := startTimeService(); err != nil {
-				log.Warn().Err(err).Msg("Failed to start the time service that the dropped time travel stopped")
-			}
-		}
-		if err := deleteTimeTravelRecord(); err != nil {
-			return nil, fmt.Errorf("failed to remove the record of a time travel from before a reboot: %w", err)
-		}
+		return nil, fmt.Errorf("another time travel by %s is still applied", existing.ExecutionId)
 	}
 
 	stopService := false
@@ -181,7 +168,6 @@ func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState
 		stopService = running
 	}
 
-	// Recorded before anything changes, so that a crash at any point leaves a record to revert.
 	record := timeTravelRecord{ExecutionId: state.ExecutionId, Offset: state.Offset, RealTime: time.Now(), Tick: tickCount(), StoppedTimeService: stopService}
 	if err := saveTimeTravelRecord(record); err != nil {
 		return nil, fmt.Errorf("failed to record the time travel: %w", errors.Join(err, deleteTimeTravelRecord()))
@@ -204,8 +190,8 @@ func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState
 	return nil, nil
 }
 
-// Stop reverts the time travel of its execution, as long as its record exists. It may run more than once, e.g. when the
-// agent retries it, and after the extension already reverted the time travel at startup.
+// Stop reverts the time travel of its execution while its record exists, so a retried stop or one after the revert at
+// startup does nothing.
 func (a *timeTravelAction) Stop(ctx context.Context, state *TimeTravelActionState) (*action_kit_api.StopResult, error) {
 	timeTravelLock.Lock()
 	defer timeTravelLock.Unlock()

@@ -20,25 +20,21 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// timeTravelKeyPath holds the record of the applied time travel. It is written before the clock is changed and removed
-// once the clock is reverted, so a record found at startup is a time travel of this extension that was never reverted,
-// e.g. because the extension crashed. Keys under HKLM\SOFTWARE can only be written by administrators.
+// timeTravelKeyPath holds the record of the applied time travel, written before the clock changes and removed once it
+// is reverted. Keys under HKLM\SOFTWARE can only be written by administrators.
 var timeTravelKeyPath = `SOFTWARE\Steadybit GmbH\WindowsHostExtension\TimeTravel`
 
-// sameBootKey is a volatile subkey of the record. Windows drops it at reboot, and with it the tick count of the record
-// can no longer be compared.
+// sameBootKey is a volatile subkey of the record. Windows drops it at reboot, which makes the recorded tick count useless.
 const sameBootKey = "SameBoot"
 
 const resyncTimeout = 30 * time.Second
 
-// timeTravelLock serializes the starts and stops of time travels with the revert at startup, which runs in the
-// background.
+// timeTravelLock serializes the starts and stops of time travels with the revert at startup.
 var timeTravelLock sync.Mutex
 
 var (
 	setSystemTime = utils.SetSystemTime
-	// tickCount is the time since the host started. It also counts while the host sleeps, and unlike the clock nothing
-	// sets it, so the difference of two tick counts of the same boot is the real time that passed.
+	// Unlike the clock, nothing sets the tick count, and it counts while the host sleeps.
 	tickCount          = windows.DurationSinceBoot
 	timeServiceRunning = func() (bool, error) { return utils.ServiceRunning(timeServiceName) }
 	resyncTime         = func(ctx context.Context) ([]byte, error) {
@@ -159,51 +155,31 @@ func createVolatileKey(parent registry.Key, name string) error {
 	return windows.RegCloseKey(key)
 }
 
-// revertTimeTravel sets the clock to the real time, starts the time service again if the time travel stopped it and
-// removes the record. On the same boot the real time follows from the tick count, whatever corrected the clock in the
-// meantime, so a revert can be repeated. After a reboot only the time service can correct the clock. The record is
-// kept if anything fails, so the next stop or startup tries again.
+// revertTimeTravel sets the clock back, starts the time service again if the time travel stopped it and removes the
+// record, which is kept if either fails. On the same boot the real time follows from the tick count, so a revert can be
+// repeated. After a reboot only the time service can correct the clock.
 func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) error {
 	var errs []error
-	clockSet := false
 	if sameBoot {
 		if err := setSystemTime(r.RealTime.Add(tickCount() - r.Tick)); err != nil {
 			errs = append(errs, fmt.Errorf("failed to set the clock back: %w", err))
-		} else {
-			clockSet = true
 		}
 	} else {
-		log.Warn().Str("executionId", r.ExecutionId.String()).Msg("The host restarted during the time travel, so only the time service can correct the clock")
+		log.Warn().Str("executionId", r.ExecutionId.String()).Msg("The host restarted during the time travel, only the time service can correct the clock")
 	}
-
 	if r.StoppedTimeService {
 		if err := startTimeService(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to start the time service again: %w", err))
 		}
 	}
-
-	running, err := timeServiceRunning()
-	switch {
-	case err != nil && clockSet:
-		log.Warn().Err(err).Msg("Failed to check the time service, skipping the resynchronization")
-	case err != nil:
-		errs = append(errs, fmt.Errorf("failed to check the time service: %w", err))
-	case running:
-		output, err := resyncTime(ctx)
-		switch {
-		case err == nil:
-			log.Info().Msgf("Resynchronized the time: %s", output)
-		case clockSet:
-			log.Warn().Err(err).Msgf("Failed to resynchronize the time: %s", output)
-		default:
-			errs = append(errs, fmt.Errorf("failed to resynchronize the time: %w: %s", err, output))
-		}
-	case !clockSet:
-		errs = append(errs, errors.New("cannot correct the clock: the host restarted during the time travel and the time service is not running"))
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 
-	if len(errs) > 0 {
-		return errors.Join(errs...)
+	if running, err := timeServiceRunning(); err == nil && running {
+		if output, err := resyncTime(ctx); err != nil {
+			log.Warn().Err(err).Msgf("Failed to resynchronize the time: %s", output)
+		}
 	}
 	return deleteTimeTravelRecord()
 }

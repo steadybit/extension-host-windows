@@ -55,13 +55,11 @@ func main() {
 	})
 
 	// Attacks are stopped through their job objects only, so without it their processes would outlive the extension.
-	// Set up once the service handler runs, so a failure stops the service instead of looking like a crash, which the
-	// service manager would answer with a restart.
+	// After the service handler, so a failure stops the service instead of triggering the restart after a crash.
 	if err := utils.KillChildProcessesOnExit(); err != nil {
 		log.Fatal().Err(err).Msg("failed to set up the job object for the attack processes")
 	}
-	// Once the service handler runs, so its log lines reach the event log. In the background, as reverting a time travel
-	// may wait for the time service and a resync; a new time travel is rejected while the old one is still applied.
+	// In the background, as reverting a time travel may wait for the time service.
 	go exthostwindows.RevertLeftovers()
 
 	extbuild.PrintBuildInformation()

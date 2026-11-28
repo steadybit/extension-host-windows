@@ -73,8 +73,7 @@ func (fm FillMethod) IsValid() bool {
 type fillDiskAction struct {
 	description  action_kit_api.ActionDescription
 	optsProvider fillDiskOptsProvider
-	// fillFiles holds the open fill file of each running attack by execution id. It is created to be deleted when its
-	// last handle closes, so it is removed when the attack stops, and also when the extension dies.
+	// fillFiles holds the delete-on-close fill file of each running attack by execution id.
 	fillFiles sync.Map
 }
 
