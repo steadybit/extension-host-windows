@@ -58,14 +58,30 @@ func stopProcessWindows(pid int, force bool) error {
 			log.Debug().Int("pid", pid).Msg("Process already exited")
 			return nil
 		}
-		// taskkill writes in the OEM code page, e.g. umlauts on German Windows.
-		reason := strings.Join(strings.Fields(strings.ToValidUTF8(string(output), "?")), " ")
+		reason := strings.TrimRight(strings.Join(strings.Fields(decodeConsoleOutput(output)), " "), ".")
 		if reason == "" {
 			reason = err.Error()
 		}
 		return fmt.Errorf("process %d%s did not close gracefully (taskkill: %s)", pid, processName(pid), reason)
 	}
 	return nil
+}
+
+// decodeConsoleOutput decodes the redirected output of a console tool, which is in the OEM code page, not UTF-8.
+func decodeConsoleOutput(output []byte) string {
+	const oemCodePage = 1 // CP_OEMCP
+	if len(output) == 0 {
+		return ""
+	}
+	n, err := windows.MultiByteToWideChar(oemCodePage, 0, &output[0], int32(len(output)), nil, 0)
+	if err != nil {
+		return strings.ToValidUTF8(string(output), "?")
+	}
+	text := make([]uint16, n)
+	if _, err := windows.MultiByteToWideChar(oemCodePage, 0, &output[0], int32(len(output)), &text[0], n); err != nil {
+		return strings.ToValidUTF8(string(output), "?")
+	}
+	return windows.UTF16ToString(text)
 }
 
 func processName(pid int) string {

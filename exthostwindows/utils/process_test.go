@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/mitchellh/go-ps"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
 	"os"
@@ -59,6 +60,12 @@ func TestStopProcesses_Graceful(t *testing.T) {
 	p, err := ps.FindProcess(cmd.Process.Pid)
 	require.NoError(t, err)
 	require.NotNil(t, p, "a failed graceful stop must leave the process running")
+}
+
+func TestDecodeConsoleOutput(t *testing.T) {
+	// "é" in the OEM code pages 437 and 850 of English and Western European Windows
+	assert.Equal(t, "arrêté", decodeConsoleOutput([]byte{'a', 'r', 'r', 0x88, 't', 0x82}))
+	assert.Equal(t, "", decodeConsoleOutput(nil))
 }
 
 func TestFindProcessIds_ByPid(t *testing.T) {
