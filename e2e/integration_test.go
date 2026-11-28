@@ -167,8 +167,7 @@ func testStopProcess(t *testing.T, l Environment, e Extension) {
 	require.NoError(t, action.Cancel())
 }
 
-// testStopProcessGracefullyWithoutWindow stops a process without a window gracefully, like a service or IIS. The attack
-// fails with an error that says to stop it forcibly, and the process keeps running.
+// testStopProcessGracefullyWithoutWindow stops a process without a window gracefully, like a service or IIS.
 func testStopProcessGracefullyWithoutWindow(t *testing.T, l Environment, e Extension) {
 	ctx := t.Context()
 	config := struct {

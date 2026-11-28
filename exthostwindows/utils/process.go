@@ -29,17 +29,16 @@ func StopProcesses(pids []int, force bool) error {
 		}
 	}
 	if len(errs) > 0 {
-		err := fmt.Errorf("failed to stop processes: %s", strings.Join(errs, ", "))
+		msg := "failed to stop processes: " + strings.Join(errs, ", ")
 		if !force {
-			return fmt.Errorf("%w. %s", err, gracefulStopHint)
+			msg += ". " + gracefulStopHint
 		}
-		return err
+		return errors.New(msg)
 	}
 	return nil
 }
 
-// gracefulStopHint explains a failed graceful stop. taskkill's own reason is localized, so it can't tell apart why the
-// close request was refused; a process without a window is the usual case on servers.
+// gracefulStopHint is added to every failed graceful stop, as taskkill's reason is localized and can't be matched.
 const gracefulStopHint = "A graceful stop asks a process to close through its window, so it does not work for processes " +
 	"without one, such as Windows services and IIS. Disable 'graceful' to stop them forcibly."
 
@@ -59,7 +58,8 @@ func stopProcessWindows(pid int, force bool) error {
 			log.Debug().Int("pid", pid).Msg("Process already exited")
 			return nil
 		}
-		reason := strings.TrimRight(strings.Join(strings.Fields(strings.ToValidUTF8(string(output), "?")), " "), ".")
+		// taskkill writes in the OEM code page, e.g. umlauts on German Windows.
+		reason := strings.Join(strings.Fields(strings.ToValidUTF8(string(output), "?")), " ")
 		if reason == "" {
 			reason = err.Error()
 		}
