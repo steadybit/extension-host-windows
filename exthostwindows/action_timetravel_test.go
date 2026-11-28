@@ -103,6 +103,7 @@ type timeTravelFakes struct {
 	tick       time.Duration
 	running    bool
 	setTimeErr error
+	startErr   error
 	resyncErr  error
 }
 
@@ -111,7 +112,15 @@ func newTimeTravelFakes(t *testing.T) *timeTravelFakes {
 	replace(t, &timeTravelKeyPath, `SOFTWARE\Steadybit GmbH\WindowsHostExtension\TimeTravelTest-`+uuid.NewString())
 	t.Cleanup(func() { _ = deleteTimeTravelRecord() })
 	replace(t, &stopTimeService, func() error { f.calls = append(f.calls, "stop service"); f.running = false; return nil })
-	replace(t, &startTimeService, func() error { f.calls = append(f.calls, "start service"); f.running = true; return nil })
+	replace(t, &startTimeService, func() error {
+		f.calls = append(f.calls, "start service")
+		if err := f.startErr; err != nil {
+			f.startErr = nil
+			return err
+		}
+		f.running = true
+		return nil
+	})
 	replace(t, &timeServiceRunning, func() (bool, error) { return f.running, nil })
 	replace(t, &setSystemTime, func(at time.Time) error {
 		f.calls = append(f.calls, "set time")
@@ -237,6 +246,41 @@ func TestRevertLeftoverTimeTravel(t *testing.T) {
 		assert.Equal(t, []string{"start service", "resync"}, f.calls, "the tick count of another boot must not set the clock")
 		assert.Nil(t, currentRecord(t), "the running time service corrects the clock by itself, nothing is left to retry")
 	})
+}
+
+func TestActionTimeTravel_StartRetriesAFailedRevert(t *testing.T) {
+	f := newTimeTravelFakes(t)
+	action := &timeTravelAction{}
+	first := newTimeTravelState()
+	_, err := action.Start(context.Background(), &first)
+	require.NoError(t, err)
+
+	f.startErr = errors.New("service start timed out")
+	_, err = action.Stop(context.Background(), &first)
+	require.ErrorContains(t, err, "service start timed out")
+	require.True(t, currentRecord(t).Reverting)
+
+	f.calls = nil
+	second := newTimeTravelState()
+	_, err = action.Start(context.Background(), &second)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"set time", "start service", "resync", "stop service", "set time"}, f.calls)
+	assert.Equal(t, second.ExecutionId, currentRecord(t).ExecutionId)
+}
+
+func TestActionTimeTravel_StartRevertsATimeTravelFromBeforeAReboot(t *testing.T) {
+	f := newTimeTravelFakes(t)
+	old := newTimeTravelState()
+	_, err := (&timeTravelAction{}).Start(context.Background(), &old)
+	require.NoError(t, err)
+	require.NoError(t, registry.DeleteKey(registry.LOCAL_MACHINE, timeTravelKeyPath+`\`+sameBootKey), "stands in for the reboot")
+
+	f.calls = nil
+	state := newTimeTravelState()
+	_, err = (&timeTravelAction{}).Start(context.Background(), &state)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"start service", "resync", "stop service", "set time"}, f.calls)
+	assert.Equal(t, state.ExecutionId, currentRecord(t).ExecutionId)
 }
 
 func TestLoadTimeTravelRecord_RemovesAnIncompleteRecord(t *testing.T) {

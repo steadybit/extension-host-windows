@@ -52,6 +52,8 @@ type timeTravelRecord struct {
 	Tick     time.Duration
 	// StoppedTimeService is whether the time travel stopped the running time service.
 	StoppedTimeService bool
+	// Reverting is set once a revert started, so the time travel is no longer applied on purpose.
+	Reverting bool
 }
 
 func saveTimeTravelRecord(r timeTravelRecord) error {
@@ -65,14 +67,24 @@ func saveTimeTravelRecord(r timeTravelRecord) error {
 	if r.StoppedTimeService {
 		stoppedTimeService = 1
 	}
+	// The volatile key first: a crash in between leaves an incomplete record, not one that looks like it survived a reboot.
 	return errors.Join(
+		createVolatileKey(key, sameBootKey),
 		key.SetStringValue("ExecutionId", r.ExecutionId.String()),
 		key.SetQWordValue("Offset", uint64(r.Offset)),
 		key.SetQWordValue("RealTime", uint64(r.RealTime.UnixNano())),
 		key.SetQWordValue("Tick", uint64(r.Tick)),
 		key.SetDWordValue("StoppedTimeService", stoppedTimeService),
-		createVolatileKey(key, sameBootKey),
 	)
+}
+
+func markTimeTravelReverting() error {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, timeTravelKeyPath, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = key.Close() }()
+	return key.SetDWordValue("Reverting", 1)
 }
 
 // loadTimeTravelRecord returns the record, or nil if there is none, and whether the host has not restarted since it
@@ -122,6 +134,8 @@ func readTimeTravelRecord(key registry.Key) (*timeTravelRecord, error) {
 	r.RealTime = time.Unix(0, int64(realTime))
 	r.Tick = time.Duration(tick)
 	r.StoppedTimeService = stoppedTimeService == 1
+	reverting, _, _ := key.GetIntegerValue("Reverting")
+	r.Reverting = reverting == 1
 	return &r, nil
 }
 
@@ -159,6 +173,9 @@ func createVolatileKey(parent registry.Key, name string) error {
 // record, which is kept if either fails. On the same boot the real time follows from the tick count, so a revert can be
 // repeated. After a reboot only the time service can correct the clock.
 func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) error {
+	if err := markTimeTravelReverting(); err != nil {
+		log.Warn().Err(err).Msg("Failed to mark the time travel as reverting")
+	}
 	var errs []error
 	if sameBoot {
 		if err := setSystemTime(r.RealTime.Add(tickCount() - r.Tick)); err != nil {
@@ -176,7 +193,11 @@ func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) er
 		return err
 	}
 
-	if running, err := timeServiceRunning(); err == nil && running {
+	running, err := timeServiceRunning()
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to check the time service, skipping the resynchronization")
+	}
+	if running {
 		if output, err := resyncTime(ctx); err != nil {
 			log.Warn().Err(err).Msgf("Failed to resynchronize the time: %s", output)
 		}

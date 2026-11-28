@@ -151,12 +151,18 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
 	timeTravelLock.Lock()
 	defer timeTravelLock.Unlock()
-	existing, _, err := loadTimeTravelRecord()
+	existing, sameBoot, err := loadTimeTravelRecord()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the record of a running time travel: %w", err)
 	}
-	if existing != nil {
+	if existing != nil && sameBoot && !existing.Reverting {
 		return nil, fmt.Errorf("another time travel by %s is still applied", existing.ExecutionId)
+	}
+	if existing != nil {
+		// Its revert failed, or did not run yet after a reboot.
+		if err := revertTimeTravel(context.Background(), *existing, sameBoot); err != nil {
+			return nil, fmt.Errorf("failed to revert the earlier time travel by %s: %w", existing.ExecutionId, err)
+		}
 	}
 
 	stopService := false
