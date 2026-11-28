@@ -321,7 +321,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 				Group:        new(groupFillBehavior),
 				Options: new([]action_kit_api.ParameterOption{
 					action_kit_api.ExplicitParameterOption{
-						Label: "At once (fsutil)",
+						Label: "At once",
 						Value: string(AtOnce),
 					},
 					action_kit_api.ExplicitParameterOption{
@@ -369,17 +369,14 @@ func (a *fillDiskAction) Prepare(ctx context.Context, state *FillDiskActionState
 
 func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) (*action_kit_api.StartResult, error) {
 	opts := &state.StressOpts
-	var ddCmd, devzeroCmd *exec.Cmd
+	executable := resolveExecutable("coreutils", "STEADYBIT_COREUTILS")
 	if opts.Method == OverTime {
-		executable := resolveExecutable("coreutils", "STEADYBIT_COREUTILS")
 		if err := utils.IsExecutableOperational(executable, "dd", "--help"); err != nil {
 			return nil, err
 		}
 		if err := utils.IsExecutableOperational("devzero", "--help"); err != nil {
 			return nil, err
 		}
-		devzeroCmd = exec.Command("devzero") //NOSONAR the installer adds the folder of devzero to PATH
-		ddCmd = exec.Command(executable, opts.DdArgs()...)
 	}
 
 	file, err := utils.CreateDeleteOnCloseFile(opts.FilePath)
@@ -392,9 +389,12 @@ func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) 
 		err = file.Truncate(int64(opts.ByteSize))
 		message = fmt.Sprintf("Filled %d MB at once with %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath)
 	} else {
+		args := opts.DdArgs()
+		ddCmd := exec.Command(executable, args...)
+		devzeroCmd := exec.Command("devzero") //NOSONAR the installer adds the folder of devzero to PATH
 		log.Info().Msgf("Running command: %s, %s.", ddCmd.Path, ddCmd.Args)
 		err = startDevzeroIntoDd(state.ExecutionId, devzeroCmd, ddCmd, file)
-		message = fmt.Sprintf("Filling %d MB over time with %s: %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath, strings.Join(opts.DdArgs(), " "))
+		message = fmt.Sprintf("Filling %d MB over time with %s: %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath, strings.Join(args, " "))
 	}
 	if err != nil {
 		_ = file.Close()

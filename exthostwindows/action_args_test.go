@@ -19,13 +19,13 @@ func TestFillDiskOpts_DdArgs(t *testing.T) {
 	}{
 		{
 			name:          "over time",
-			opts:          FillDiskOpts{Method: OverTime, FilePath: `C:\temp\disk-fill`, ByteSize: 200_000_000, BlockSize: 5},
+			opts:          FillDiskOpts{ByteSize: 200_000_000, BlockSize: 5},
 			want:          []string{"dd", "iflag=fullblock", "bs=5M", "count=40"},
 			wantBlockSize: 5,
 		},
 		{
 			name:          "over time with block size larger than allocation",
-			opts:          FillDiskOpts{Method: OverTime, FilePath: `C:\temp\disk-fill`, ByteSize: 3_000_000, BlockSize: 5},
+			opts:          FillDiskOpts{ByteSize: 3_000_000, BlockSize: 5},
 			want:          []string{"dd", "iflag=fullblock", "bs=3M", "count=1"},
 			wantBlockSize: 3,
 		},

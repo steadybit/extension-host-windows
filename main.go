@@ -60,8 +60,9 @@ func main() {
 	if err := utils.KillChildProcessesOnExit(); err != nil {
 		log.Fatal().Err(err).Msg("failed to set up the job object for the attack processes")
 	}
-	// The effects of other attacks end with their processes, a time travel has to be reverted.
-	exthostwindows.RevertLeftoverTimeTravel()
+	// Once the service handler runs, so its log lines reach the event log. In the background, as reverting a time travel
+	// may wait for the time service and a resync; a new time travel is rejected while the old one is still applied.
+	go exthostwindows.RevertLeftovers()
 
 	extbuild.PrintBuildInformation()
 	extruntime.LogRuntimeInformation(zerolog.InfoLevel)

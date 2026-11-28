@@ -11,23 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var (
-	kernel32           = windows.NewLazySystemDLL("kernel32.dll")
-	procSetSystemTime  = kernel32.NewProc("SetSystemTime")
-	procGetTickCount64 = kernel32.NewProc("GetTickCount64")
-)
-
-// ShiftSystemTime moves the system clock by the given offset.
-func ShiftSystemTime(offset time.Duration) error {
-	return SetSystemTime(time.Now().Add(offset))
-}
-
-// TickCount is the time since the host started. It also counts while the host sleeps, and unlike the clock nothing
-// sets it, so the difference of two tick counts of the same boot is the real time that passed.
-func TickCount() time.Duration {
-	ms, _, _ := procGetTickCount64.Call()
-	return time.Duration(ms) * time.Millisecond
-}
+var procSetSystemTime = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetSystemTime")
 
 // SetSystemTime sets the system clock.
 func SetSystemTime(at time.Time) error {

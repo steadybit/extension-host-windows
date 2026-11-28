@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -30,9 +31,15 @@ const sameBootKey = "SameBoot"
 
 const resyncTimeout = 30 * time.Second
 
+// timeTravelLock serializes the starts and stops of time travels with the revert at startup, which runs in the
+// background.
+var timeTravelLock sync.Mutex
+
 var (
-	setSystemTime      = utils.SetSystemTime
-	tickCount          = utils.TickCount
+	setSystemTime = utils.SetSystemTime
+	// tickCount is the time since the host started. It also counts while the host sleeps, and unlike the clock nothing
+	// sets it, so the difference of two tick counts of the same boot is the real time that passed.
+	tickCount          = windows.DurationSinceBoot
 	timeServiceRunning = func() (bool, error) { return utils.ServiceRunning(timeServiceName) }
 	resyncTime         = func(ctx context.Context) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, resyncTimeout)
@@ -112,11 +119,10 @@ func loadTimeTravelRecord() (*timeTravelRecord, bool, error) {
 }
 
 func deleteTimeTravelRecord() error {
-	if err := registry.DeleteKey(registry.LOCAL_MACHINE, timeTravelKeyPath+`\`+sameBootKey); err != nil && !errors.Is(err, registry.ErrNotExist) {
-		return err
-	}
-	if err := registry.DeleteKey(registry.LOCAL_MACHINE, timeTravelKeyPath); err != nil && !errors.Is(err, registry.ErrNotExist) {
-		return err
+	for _, path := range []string{timeTravelKeyPath + `\` + sameBootKey, timeTravelKeyPath} {
+		if err := registry.DeleteKey(registry.LOCAL_MACHINE, path); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
@@ -187,6 +193,8 @@ func revertTimeTravel(ctx context.Context, r timeTravelRecord, sameBoot bool) er
 
 // RevertLeftoverTimeTravel reverts a time travel whose stop never ran, e.g. because the extension crashed.
 func RevertLeftoverTimeTravel() {
+	timeTravelLock.Lock()
+	defer timeTravelLock.Unlock()
 	record, sameBoot, err := loadTimeTravelRecord()
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to read the record of a time travel")

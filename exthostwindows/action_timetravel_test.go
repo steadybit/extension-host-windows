@@ -44,9 +44,8 @@ func TestActionTimeTravel_Prepare(t *testing.T) {
 			},
 
 			wantedState: &TimeTravelActionState{
-				Offset:        1 * time.Second,
-				DisableNtp:    true,
-				OffsetApplied: false,
+				Offset:     1 * time.Second,
+				DisableNtp: true,
 			},
 		}, {
 			name: "Should return error too low duration",
@@ -89,7 +88,6 @@ func TestActionTimeTravel_Prepare(t *testing.T) {
 			}
 			if tt.wantedState != nil {
 				assert.NoError(t, err)
-				assert.Equal(t, tt.wantedState.OffsetApplied, state.OffsetApplied)
 				assert.Equal(t, tt.wantedState.Offset, state.Offset)
 				assert.Equal(t, tt.wantedState.DisableNtp, state.DisableNtp)
 			}
@@ -100,13 +98,12 @@ func TestActionTimeTravel_Prepare(t *testing.T) {
 // timeTravelFakes replaces the clock, the tick count and the time service with fakes, and the record with one under a key
 // of the test.
 type timeTravelFakes struct {
-	calls       []string
-	clock       time.Time
-	tick        time.Duration
-	running     bool
-	shiftErr    error
-	resyncErr   error
-	setTimeArgs []time.Time
+	calls      []string
+	clock      time.Time
+	tick       time.Duration
+	running    bool
+	setTimeErr error
+	resyncErr  error
 }
 
 func newTimeTravelFakes(t *testing.T) *timeTravelFakes {
@@ -116,17 +113,12 @@ func newTimeTravelFakes(t *testing.T) *timeTravelFakes {
 	replace(t, &stopTimeService, func() error { f.calls = append(f.calls, "stop service"); f.running = false; return nil })
 	replace(t, &startTimeService, func() error { f.calls = append(f.calls, "start service"); f.running = true; return nil })
 	replace(t, &timeServiceRunning, func() (bool, error) { return f.running, nil })
-	replace(t, &shiftSystemTime, func(offset time.Duration) error {
-		f.calls = append(f.calls, "shift")
-		if f.shiftErr != nil {
-			return f.shiftErr
-		}
-		f.clock = f.clock.Add(offset)
-		return nil
-	})
 	replace(t, &setSystemTime, func(at time.Time) error {
 		f.calls = append(f.calls, "set time")
-		f.setTimeArgs = append(f.setTimeArgs, at)
+		if err := f.setTimeErr; err != nil {
+			f.setTimeErr = nil
+			return err
+		}
 		f.clock = at
 		return nil
 	})
@@ -144,15 +136,24 @@ func replace[T any](t *testing.T, target *T, value T) {
 	t.Cleanup(func() { *target = previous })
 }
 
+func newTimeTravelState() TimeTravelActionState {
+	return TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour, DisableNtp: true}
+}
+
+func currentRecord(t *testing.T) *timeTravelRecord {
+	record, _, err := loadTimeTravelRecord()
+	require.NoError(t, err)
+	return record
+}
+
 func TestActionTimeTravel_StopRestoresTheRealTime(t *testing.T) {
 	f := newTimeTravelFakes(t)
 	action := &timeTravelAction{}
-	state := TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour, DisableNtp: true}
+	state := newTimeTravelState()
 
 	_, err := action.Start(context.Background(), &state)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"stop service", "shift"}, f.calls)
-	assert.True(t, state.OffsetApplied)
+	assert.Equal(t, []string{"stop service", "set time"}, f.calls)
 	record, sameBoot, err := loadTimeTravelRecord()
 	require.NoError(t, err)
 	require.NotNil(t, record)
@@ -165,11 +166,8 @@ func TestActionTimeTravel_StopRestoresTheRealTime(t *testing.T) {
 	_, err = action.Stop(context.Background(), &state)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"set time", "start service", "resync"}, f.calls)
-	assert.Equal(t, record.RealTime.Add(30*time.Second), f.setTimeArgs[0])
-
-	record, _, err = loadTimeTravelRecord()
-	require.NoError(t, err)
-	assert.Nil(t, record, "the record must be removed")
+	assert.Equal(t, record.RealTime.Add(30*time.Second), f.clock)
+	assert.Nil(t, currentRecord(t), "the record must be removed")
 
 	f.calls = nil
 	_, err = action.Stop(context.Background(), &state)
@@ -181,41 +179,40 @@ func TestActionTimeTravel_LeavesAStoppedTimeServiceStopped(t *testing.T) {
 	f := newTimeTravelFakes(t)
 	f.running = false
 	action := &timeTravelAction{}
-	state := TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour, DisableNtp: true}
+	state := newTimeTravelState()
 
 	_, err := action.Start(context.Background(), &state)
 	require.NoError(t, err)
 	_, err = action.Stop(context.Background(), &state)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"shift", "set time"}, f.calls)
+	assert.Equal(t, []string{"set time", "set time"}, f.calls)
 }
 
 func TestActionTimeTravel_StopOfAnotherExecutionKeepsTheTimeTravel(t *testing.T) {
 	f := newTimeTravelFakes(t)
 	action := &timeTravelAction{}
-	state := TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour}
+	state := newTimeTravelState()
+	state.DisableNtp = false
 	_, err := action.Start(context.Background(), &state)
 	require.NoError(t, err)
 
-	other := TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour}
+	other := newTimeTravelState()
 	_, err = action.Start(context.Background(), &other)
 	assert.ErrorContains(t, err, "another time travel by "+state.ExecutionId.String()+" is still applied")
 	_, err = action.Stop(context.Background(), &other)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"shift"}, f.calls)
-	record, _, err := loadTimeTravelRecord()
-	require.NoError(t, err)
-	assert.NotNil(t, record)
+	assert.Equal(t, []string{"set time"}, f.calls)
+	assert.NotNil(t, currentRecord(t))
 }
 
 func TestRevertLeftoverTimeTravel(t *testing.T) {
 	t.Run("same boot", func(t *testing.T) {
 		f := newTimeTravelFakes(t)
-		_, err := (&timeTravelAction{}).Start(context.Background(), &TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour, DisableNtp: true})
+		state := newTimeTravelState()
+		_, err := (&timeTravelAction{}).Start(context.Background(), &state)
 		require.NoError(t, err)
-		record, _, err := loadTimeTravelRecord()
-		require.NoError(t, err)
+		record := currentRecord(t)
 
 		// The extension crashed and starts again 2 minutes later.
 		f.tick += 2 * time.Minute
@@ -224,14 +221,13 @@ func TestRevertLeftoverTimeTravel(t *testing.T) {
 
 		assert.Equal(t, []string{"set time", "start service", "resync"}, f.calls)
 		assert.Equal(t, record.RealTime.Add(2*time.Minute), f.clock)
-		record, _, err = loadTimeTravelRecord()
-		require.NoError(t, err)
-		assert.Nil(t, record)
+		assert.Nil(t, currentRecord(t))
 	})
 
 	t.Run("after a reboot", func(t *testing.T) {
 		f := newTimeTravelFakes(t)
-		_, err := (&timeTravelAction{}).Start(context.Background(), &TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour, DisableNtp: true})
+		state := newTimeTravelState()
+		_, err := (&timeTravelAction{}).Start(context.Background(), &state)
 		require.NoError(t, err)
 		require.NoError(t, registry.DeleteKey(registry.LOCAL_MACHINE, timeTravelKeyPath+`\`+sameBootKey), "stands in for the reboot")
 
@@ -239,31 +235,24 @@ func TestRevertLeftoverTimeTravel(t *testing.T) {
 		f.calls = nil
 		RevertLeftoverTimeTravel()
 		assert.Equal(t, []string{"start service", "resync"}, f.calls, "the tick count of another boot must not set the clock")
-		record, _, err := loadTimeTravelRecord()
-		require.NoError(t, err)
-		assert.NotNil(t, record, "the record must be kept to try again")
+		assert.NotNil(t, currentRecord(t), "the record must be kept to try again")
 
 		f.resyncErr = nil
 		f.calls = nil
 		RevertLeftoverTimeTravel()
 		assert.Equal(t, []string{"start service", "resync"}, f.calls)
-		record, _, err = loadTimeTravelRecord()
-		require.NoError(t, err)
-		assert.Nil(t, record)
+		assert.Nil(t, currentRecord(t))
 	})
 }
 
 func TestActionTimeTravel_Start_failedShiftUnblocksNtp(t *testing.T) {
 	f := newTimeTravelFakes(t)
-	f.shiftErr = errors.New("privilege not held")
+	f.setTimeErr = errors.New("privilege not held")
 
-	state := TimeTravelActionState{ExecutionId: uuid.New(), Offset: time.Hour, DisableNtp: true}
+	state := newTimeTravelState()
 	_, err := (&timeTravelAction{}).Start(context.Background(), &state)
 
 	assert.ErrorContains(t, err, "privilege not held")
-	assert.Equal(t, []string{"stop service", "shift", "set time", "start service", "resync"}, f.calls)
-	assert.False(t, state.OffsetApplied)
-	record, _, err := loadTimeTravelRecord()
-	require.NoError(t, err)
-	assert.Nil(t, record)
+	assert.Equal(t, []string{"stop service", "set time", "set time", "start service", "resync"}, f.calls)
+	assert.Nil(t, currentRecord(t))
 }

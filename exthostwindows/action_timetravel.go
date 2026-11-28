@@ -24,7 +24,6 @@ const (
 )
 
 var (
-	shiftSystemTime  = utils.ShiftSystemTime
 	stopTimeService  = func() error { return utils.StopService(timeServiceName, timeServiceTimeout) }
 	startTimeService = func() error { return utils.StartService(timeServiceName, timeServiceTimeout) }
 )
@@ -33,10 +32,9 @@ type timeTravelAction struct {
 }
 
 type TimeTravelActionState struct {
-	ExecutionId   uuid.UUID
-	DisableNtp    bool
-	Offset        time.Duration
-	OffsetApplied bool
+	ExecutionId uuid.UUID
+	DisableNtp  bool
+	Offset      time.Duration
 }
 
 var (
@@ -151,6 +149,8 @@ func (a *timeTravelAction) Prepare(_ context.Context, state *TimeTravelActionSta
 // You can mutate the state here.
 // You can use the result to return messages/errors/metrics or artifacts
 func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState) (*action_kit_api.StartResult, error) {
+	timeTravelLock.Lock()
+	defer timeTravelLock.Unlock()
 	existing, _, err := loadTimeTravelRecord()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the record of a running time travel: %w", err)
@@ -183,18 +183,19 @@ func (a *timeTravelAction) Start(_ context.Context, state *TimeTravelActionState
 	}
 
 	log.Info().Dur("offset", state.Offset).Msg("Adjusting time")
-	if err := shiftSystemTime(state.Offset); err != nil {
+	if err := setSystemTime(time.Now().Add(state.Offset)); err != nil {
 		log.Error().Err(err).Msg("Failed to adjust time.")
 		return nil, errors.Join(err, revertTimeTravel(context.Background(), record, true))
 	}
 
-	state.OffsetApplied = true
 	return nil, nil
 }
 
 // Stop reverts the time travel of its execution, as long as its record exists. It may run more than once, e.g. when the
 // agent retries it, and after the extension already reverted the time travel at startup.
 func (a *timeTravelAction) Stop(ctx context.Context, state *TimeTravelActionState) (*action_kit_api.StopResult, error) {
+	timeTravelLock.Lock()
+	defer timeTravelLock.Unlock()
 	record, sameBoot, err := loadTimeTravelRecord()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the record of the time travel: %w", err)
@@ -210,6 +211,5 @@ func (a *timeTravelAction) Stop(ctx context.Context, state *TimeTravelActionStat
 		return nil, err
 	}
 
-	state.OffsetApplied = false
 	return nil, nil
 }
