@@ -22,15 +22,17 @@ func StopProcesses(pids []int, force bool) error {
 	}
 
 	errs := make([]string, 0)
+	hint := false
 	for _, pid := range pids {
 		log.Info().Int("pid", pid).Msg("Stopping process")
 		if err := stopProcessWindows(pid, force); err != nil {
 			errs = append(errs, err.Error())
+			hint = hint || errors.As(err, new(forcibleStopError))
 		}
 	}
 	if len(errs) > 0 {
 		msg := "failed to stop processes: " + strings.Join(errs, ", ")
-		if !force {
+		if hint {
 			msg += ". " + gracefulStopHint
 		}
 		return errors.New(msg)
@@ -38,7 +40,10 @@ func StopProcesses(pids []int, force bool) error {
 	return nil
 }
 
-// gracefulStopHint is added to every failed graceful stop, as taskkill's reason is localized and can't be matched.
+// forcibleStopError is a failed graceful stop of a process that a forced stop can end. taskkill's reason is localized
+// and can't be matched, so whether the extension may terminate the process decides.
+type forcibleStopError struct{ error }
+
 const gracefulStopHint = "A graceful stop asks a process to close through its window, so it does not work for processes " +
 	"without one, such as Windows services and IIS. Disable 'graceful' to stop them forcibly."
 
@@ -62,9 +67,22 @@ func stopProcessWindows(pid int, force bool) error {
 		if reason == "" {
 			reason = err.Error()
 		}
-		return fmt.Errorf("process %d%s did not close gracefully (taskkill: %s)", pid, processName(pid), reason)
+		err = fmt.Errorf("process %d%s did not close gracefully (taskkill: %s)", pid, processName(pid), reason)
+		if canTerminate(pid) {
+			return forcibleStopError{err}
+		}
+		return err
 	}
 	return nil
+}
+
+func canTerminate(pid int) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	_ = windows.CloseHandle(h)
+	return true
 }
 
 // decodeConsoleOutput decodes the redirected output of a console tool, which is in the OEM code page, not UTF-8.
