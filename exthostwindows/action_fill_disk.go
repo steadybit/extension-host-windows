@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Steadybit GmbH
+
 package exthostwindows
 
 import (
@@ -8,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,6 +73,8 @@ func (fm FillMethod) IsValid() bool {
 type fillDiskAction struct {
 	description  action_kit_api.ActionDescription
 	optsProvider fillDiskOptsProvider
+	// fillFiles holds the delete-on-close fill file of each running attack by execution id.
+	fillFiles sync.Map
 }
 
 type FillDiskOpts struct {
@@ -85,29 +91,17 @@ func BytesToMegabytes(bytes uint64) uint64 {
 	return bytes / 1000 / 1000
 }
 
-func (o *FillDiskOpts) Args() []string {
-	args := []string{}
+// DdArgs are the arguments of coreutils for the method OverTime. dd writes to its stdout, which is the fill file.
+func (o *FillDiskOpts) DdArgs() []string {
+	allocationInMB := BytesToMegabytes(o.ByteSize)
 
-	if o.Method == AtOnce {
-		args = []string{"file", "createNew", o.FilePath}
-		args = append(args, fmt.Sprintf("%d", o.ByteSize))
+	if uint64(o.BlockSize) > allocationInMB {
+		o.BlockSize = max(uint(allocationInMB), 1)
 	}
 
-	if o.Method == OverTime {
-		args = []string{"dd", fmt.Sprintf("of=%s", o.FilePath)}
+	numberOfBlocks := o.ByteSize / uint64(o.BlockSize)
 
-		allocationInMB := BytesToMegabytes(o.ByteSize)
-
-		if uint64(o.BlockSize) > allocationInMB {
-			o.BlockSize = uint(allocationInMB)
-		}
-
-		numberOfBlocks := o.ByteSize / uint64(o.BlockSize)
-
-		args = append(args, "iflag=fullblock", fmt.Sprintf("bs=%dM", o.BlockSize), fmt.Sprintf("count=%d", BytesToMegabytes(numberOfBlocks)))
-	}
-
-	return args
+	return []string{"dd", "iflag=fullblock", fmt.Sprintf("bs=%dM", o.BlockSize), fmt.Sprintf("count=%d", BytesToMegabytes(numberOfBlocks))}
 }
 
 type FillDiskActionState struct {
@@ -326,7 +320,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 				Group:        new(groupFillBehavior),
 				Options: new([]action_kit_api.ParameterOption{
 					action_kit_api.ExplicitParameterOption{
-						Label: "At once (fsutil)",
+						Label: "At once",
 						Value: string(AtOnce),
 					},
 					action_kit_api.ExplicitParameterOption{
@@ -373,77 +367,65 @@ func (a *fillDiskAction) Prepare(ctx context.Context, state *FillDiskActionState
 }
 
 func (a *fillDiskAction) Start(ctx context.Context, state *FillDiskActionState) (*action_kit_api.StartResult, error) {
-	if state.StressOpts.Method == AtOnce {
-		fsutil := utils.SystemExecutable("fsutil.exe")
-		err := utils.IsExecutableOperational(fsutil)
-
-		if err != nil {
+	opts := &state.StressOpts
+	executable := resolveExecutable("coreutils", "STEADYBIT_COREUTILS")
+	var ddArgs []string
+	if opts.Method == OverTime {
+		if err := utils.IsExecutableOperational(executable, "dd", "--help"); err != nil {
 			return nil, err
 		}
-		command := exec.Command(fsutil, state.StressOpts.Args()...)
-		if err := runAttackProcess(state.ExecutionId, command); err != nil {
-			return nil, fmt.Errorf("failed to start the disk fill attack: %w", err)
-		}
-	} else {
-		executable := resolveExecutable("coreutils", "STEADYBIT_COREUTILS")
-
-		err := utils.IsExecutableOperational(executable, "dd", "--help")
-
-		if err != nil {
+		if err := utils.IsExecutableOperational("devzero", "--help"); err != nil {
 			return nil, err
 		}
-
-		err = utils.IsExecutableOperational("devzero", "--help")
-
-		if err != nil {
-			return nil, err
-		}
-
-		devzeroCmd := exec.Command("devzero") //NOSONAR the installer adds the folder of devzero to PATH
-		ddCmd := exec.Command(executable, state.StressOpts.Args()...)
-
-		log.Info().Msgf("Running command: %s, %s.", ddCmd.Path, ddCmd.Args)
-
-		if err := startDevzeroIntoDd(state.ExecutionId, devzeroCmd, ddCmd); err != nil {
-			return nil, fmt.Errorf("failed to start the disk fill attack: %w", err)
-		}
+		ddArgs = opts.DdArgs()
 	}
 
-	return &action_kit_api.StartResult{
-		Messages: new([]action_kit_api.Message{
-			{
-				Level:   extutil.Ptr(action_kit_api.Info),
-				Message: fmt.Sprintf("Starting disk fill with args: %s.", fmt.Sprintf("\"%s\"", strings.Join(state.StressOpts.Args(), " "))),
-			},
-		}),
-	}, nil
+	file, err := utils.CreateDeleteOnCloseFile(opts.FilePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to start the disk fill attack: %w", err)
+	}
+	var message string
+	if opts.Method == AtOnce {
+		// Extending the file reserves its space on the drive without writing it, like fsutil file createNew.
+		err = file.Truncate(int64(opts.ByteSize))
+		message = fmt.Sprintf("Filled %d MB at once with %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath)
+	} else {
+		ddCmd := exec.Command(executable, ddArgs...)
+		devzeroCmd := exec.Command("devzero") //NOSONAR the installer adds the folder of devzero to PATH
+		log.Info().Msgf("Running command: %s, %s.", ddCmd.Path, ddCmd.Args)
+		err = startDevzeroIntoDd(state.ExecutionId, devzeroCmd, ddCmd, file)
+		message = fmt.Sprintf("Filling %d MB over time with %s: %s.", BytesToMegabytes(opts.ByteSize), opts.FilePath, strings.Join(ddArgs, " "))
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("failed to start the disk fill attack: %w", err)
+	}
+	a.fillFiles.Store(state.ExecutionId, file)
+
+	return &action_kit_api.StartResult{Messages: infoMessage(message)}, nil
 }
 
 func (a *fillDiskAction) Stop(_ context.Context, state *FillDiskActionState) (*action_kit_api.StopResult, error) {
-	messages := make([]action_kit_api.Message, 0)
-
-	// dd has to end before its file is removed. The file is missing when the start failed.
-	if err := utils.StopAttackProcesses(state.ExecutionId, 0); err != nil {
+	// dd holds the fill file as well, the file is deleted once dd and the extension closed it.
+	err := utils.StopAttackProcesses(state.ExecutionId, 0)
+	file, ok := a.fillFiles.LoadAndDelete(state.ExecutionId)
+	if ok {
+		if closeErr := file.(*os.File).Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to remove the fill file: %w", closeErr))
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
-
-	if err := os.Remove(state.StressOpts.FilePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+	if !ok {
+		return nil, nil
 	}
-
-	messages = append(messages, action_kit_api.Message{
-		Level:   extutil.Ptr(action_kit_api.Info),
-		Message: "Canceled fsutil",
-	})
-
-	return &action_kit_api.StopResult{
-		Messages: &messages,
-	}, nil
+	return &action_kit_api.StopResult{Messages: infoMessage("Removed the fill file.")}, nil
 }
 
-// startDevzeroIntoDd starts dd with the output of devzero as input, both in the job of the attack, and stops devzero
-// once dd ended.
-func startDevzeroIntoDd(executionId uuid.UUID, devzeroCmd, ddCmd *exec.Cmd) error {
+// startDevzeroIntoDd starts dd with the output of devzero as input and out as output, both in the job of the attack,
+// and stops devzero once dd ended.
+func startDevzeroIntoDd(executionId uuid.UUID, devzeroCmd, ddCmd *exec.Cmd, out *os.File) error {
 	pipeReader, pipeWriter, err := os.Pipe()
 	if err != nil {
 		return err
@@ -455,7 +437,7 @@ func startDevzeroIntoDd(executionId uuid.UUID, devzeroCmd, ddCmd *exec.Cmd) erro
 	}()
 	devzeroCmd.Stdout = pipeWriter
 	ddCmd.Stdin = pipeReader
-	ddCmd.Stdout = os.Stdout
+	ddCmd.Stdout = out
 	ddCmd.Stderr = os.Stderr
 
 	if err := utils.StartAttackProcess(executionId, devzeroCmd); err != nil {

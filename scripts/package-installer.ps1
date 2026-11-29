@@ -5,7 +5,12 @@ param(
 
 if ($Env:SKIP_LICENSES_REPORT -eq "true"){
     Write-Output "License report must be set to 'false' in order to package the installer."
-    return 1
+    exit 1
+}
+
+# Without this check a missing msbuild only prints an error, and the script still ends with exit code 0.
+if (-not (Get-Command msbuild -ErrorAction SilentlyContinue)) {
+    Write-Error "msbuild was not found in PATH, e.g. run this from a Developer PowerShell for Visual Studio" -ErrorAction Stop
 }
 
 $ProgressPreference = 'SilentlyContinue'

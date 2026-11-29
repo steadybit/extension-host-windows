@@ -13,13 +13,13 @@ import (
 
 var procSetSystemTime = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetSystemTime")
 
-// ShiftSystemTime moves the system clock by the given offset.
-func ShiftSystemTime(offset time.Duration) error {
+// SetSystemTime sets the system clock.
+func SetSystemTime(at time.Time) error {
 	if err := enablePrivilege("SeSystemtimePrivilege"); err != nil {
 		return fmt.Errorf("failed to enable the privilege to change the system time: %w", err)
 	}
 
-	t := time.Now().Add(offset).UTC()
+	t := at.UTC()
 	st := windows.Systemtime{
 		Year:         uint16(t.Year()),
 		Month:        uint16(t.Month()),

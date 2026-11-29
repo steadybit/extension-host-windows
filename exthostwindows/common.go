@@ -89,6 +89,13 @@ func getRestrictedEndpoints(request action_kit_api.PrepareActionRequestBody) []a
 	return restrictedEndpoints
 }
 
+// RevertLeftovers reverts the effects that a crashed extension left behind. The effects of the other attacks end with
+// their processes.
+func RevertLeftovers() {
+	network.CleanupQosPolicies()
+	RevertLeftoverTimeTravel()
+}
+
 func RegisterQosPolicyCleanup() func() {
 	stop := make(chan struct{})
 

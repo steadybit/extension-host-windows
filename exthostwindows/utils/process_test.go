@@ -119,6 +119,18 @@ func TestMain(m *testing.M) {
 		}
 		fmt.Println(child.Process.Pid)
 		os.Exit(0)
+	case "hold-file":
+		// like the extension during a disk fill: hold the fill file until killed.
+		file, err := CreateDeleteOnCloseFile(os.Getenv("HOLD_FILE_PATH"))
+		if err != nil {
+			panic(err)
+		}
+		if err := file.Truncate(10 << 20); err != nil {
+			panic(err)
+		}
+		fmt.Println("holding")
+		time.Sleep(time.Minute)
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
