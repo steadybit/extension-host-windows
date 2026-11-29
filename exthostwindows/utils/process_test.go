@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/mitchellh/go-ps"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
 	"os"
@@ -52,11 +53,26 @@ func TestStopProcesses_Graceful(t *testing.T) {
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 
-	// console processes without a window can't be closed gracefully, taskkill reports an error
 	err := StopProcesses([]int{cmd.Process.Pid}, false)
-	if err != nil {
-		require.Contains(t, err.Error(), "failed to kill process")
-	}
+	require.ErrorContains(t, err, fmt.Sprintf("process %d (PING.EXE) did not close gracefully (taskkill: ", cmd.Process.Pid))
+	require.ErrorContains(t, err, "Disable 'graceful' to stop them forcibly.")
+
+	p, err := ps.FindProcess(cmd.Process.Pid)
+	require.NoError(t, err)
+	require.NotNil(t, p, "a failed graceful stop must leave the process running")
+}
+
+func TestStopProcesses_GracefulWithoutAccess(t *testing.T) {
+	// The System process can't be terminated, so a forced stop would not help either.
+	err := StopProcesses([]int{4}, false)
+	require.ErrorContains(t, err, "process 4")
+	require.NotContains(t, err.Error(), "Disable 'graceful'")
+}
+
+func TestDecodeConsoleOutput(t *testing.T) {
+	// "é" in the OEM code pages 437 and 850 of English and Western European Windows
+	assert.Equal(t, "arrêté", decodeConsoleOutput([]byte{'a', 'r', 'r', 0x88, 't', 0x82}))
+	assert.Equal(t, "", decodeConsoleOutput(nil))
 }
 
 func TestFindProcessIds_ByPid(t *testing.T) {

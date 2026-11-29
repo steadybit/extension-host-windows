@@ -22,17 +22,30 @@ func StopProcesses(pids []int, force bool) error {
 	}
 
 	errs := make([]string, 0)
+	hint := false
 	for _, pid := range pids {
 		log.Info().Int("pid", pid).Msg("Stopping process")
 		if err := stopProcessWindows(pid, force); err != nil {
 			errs = append(errs, err.Error())
+			hint = hint || errors.As(err, new(forcibleStopError))
 		}
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("fail to stop processes : %s", strings.Join(errs, ", "))
+		msg := "failed to stop processes: " + strings.Join(errs, ", ")
+		if hint {
+			msg += ". " + gracefulStopHint
+		}
+		return errors.New(msg)
 	}
 	return nil
 }
+
+// forcibleStopError is a failed graceful stop of a process that a forced stop can end. taskkill's reason is localized
+// and can't be matched, so whether the extension may terminate the process decides.
+type forcibleStopError struct{ error }
+
+const gracefulStopHint = "A graceful stop asks a process to close through its window, so it does not work for processes " +
+	"without one, such as Windows services and IIS. Disable 'graceful' to stop them forcibly."
 
 func stopProcessWindows(pid int, force bool) error {
 	if force {
@@ -44,15 +57,56 @@ func stopProcessWindows(pid int, force bool) error {
 	if err != nil {
 		return fmt.Errorf("fail to find taskkill.exe: %w", err)
 	}
-	err = exec.Command(taskkill, "/pid", fmt.Sprintf("%d", pid)).Run()
+	output, err := exec.Command(taskkill, "/pid", fmt.Sprintf("%d", pid)).CombinedOutput()
 	if err != nil {
 		if isProcessNotFound(err) {
 			log.Debug().Int("pid", pid).Msg("Process already exited")
 			return nil
 		}
-		return fmt.Errorf("failed to kill process %d via taskkill: %w", pid, err)
+		reason := strings.TrimRight(strings.Join(strings.Fields(decodeConsoleOutput(output)), " "), ".")
+		if reason == "" {
+			reason = err.Error()
+		}
+		err = fmt.Errorf("process %d%s did not close gracefully (taskkill: %s)", pid, processName(pid), reason)
+		if canTerminate(pid) {
+			return forcibleStopError{err}
+		}
+		return err
 	}
 	return nil
+}
+
+func canTerminate(pid int) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	_ = windows.CloseHandle(h)
+	return true
+}
+
+// decodeConsoleOutput decodes the redirected output of a console tool, which is in the OEM code page, not UTF-8.
+func decodeConsoleOutput(output []byte) string {
+	const oemCodePage = 1 // CP_OEMCP
+	if len(output) == 0 {
+		return ""
+	}
+	n, err := windows.MultiByteToWideChar(oemCodePage, 0, &output[0], int32(len(output)), nil, 0)
+	if err != nil {
+		return strings.ToValidUTF8(string(output), "?")
+	}
+	text := make([]uint16, n)
+	if _, err := windows.MultiByteToWideChar(oemCodePage, 0, &output[0], int32(len(output)), &text[0], n); err != nil {
+		return strings.ToValidUTF8(string(output), "?")
+	}
+	return windows.UTF16ToString(text)
+}
+
+func processName(pid int) string {
+	if p, err := ps.FindProcess(pid); err == nil && p != nil {
+		return fmt.Sprintf(" (%s)", p.Executable())
+	}
+	return ""
 }
 
 const terminateWaitTimeout = 5 * time.Second
