@@ -2,8 +2,8 @@
 
 ## v0.6.0
 
-- Merge pull request #252 from steadybit/feat/bios-uuid
 - feat: list the interfaces as an index column followed by the name, like netsh and Get-NetIPInterface
+- feat: report the BIOS UUID of the host as host.bios.uuid (#252)
 - feat: run the processes of each attack in a job object, ended with the extension
 - feat: show the name of the network interface next to its index in the attack summary
 - feat: stop wdna through its stop event and reject a second network attack
