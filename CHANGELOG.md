@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.6.0
+
+- Merge pull request #252 from steadybit/feat/bios-uuid
+- feat: list the interfaces as an index column followed by the name, like netsh and Get-NetIPInterface
+- feat: run the processes of each attack in a job object, ended with the extension
+- feat: show the name of the network interface next to its index in the attack summary
+- feat: stop wdna through its stop event and reject a second network attack
+- feat: update WinDivert to v0.1.1 and ship windivertctl next to wdna
+- fix: decode taskkill's reason from the OEM code page and drop its closing period
+- fix: delete the fill file of a disk fill also when the extension dies
+- fix: do not print the GitHub token when downloading WinDivert
+- fix: explain why a graceful stop process fails for services and other processes without a window
+- fix: hint at a forced stop only when it could end the process
+- fix: keep a broken or stale time travel record from blocking later time travels, and release the fill file when stopping its processes fails
+- fix: log the output of wdna.exe and report why it failed to start
+- fix: restart the extension service after a crash
+- fix: retry a failed time travel revert on the next start instead of blocking time travels until a restart
+- fix: revert a leftover time travel only once, so one started after the restart is never taken for it
+- fix: revert a time travel and remove QoS policies at startup when the extension died during the attack
+- fix: revert the leftovers of a crashed extension in the background, and simplify the time travel and disk fill code
+- fix: update WinDivert to v0.1.2, whose corrupt attack no longer crashes the host
+- refactor: leave the clock to the time service after a reboot instead of keeping the time travel record, and shorten comments
+- refactor: shorten the graceful stop error code and comments
+
 ## v0.5.4
 
 - fix: don't fail the stop process attack on a process that is already exiting
