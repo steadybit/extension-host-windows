@@ -2,6 +2,8 @@
 
 ## v0.6.0
 
+Behavior change: The corrupt packets will not fix the checksum anymore aligning the behavior with the network attacks for Linux.
+
 - feat: list the interfaces as an index column followed by the name, like netsh and Get-NetIPInterface
 - feat: report the BIOS UUID of the host as host.bios.uuid (#252)
 - feat: run the processes of each attack in a job object, ended with the extension
