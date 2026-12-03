@@ -130,15 +130,17 @@ The network attacks "Block Traffic", "Block DNS", "Delay Outgoing Traffic", "Dro
 # is an attack running? wdna.exe only lives for the duration of an attack
 Get-Process wdna -ErrorAction SilentlyContinue
 # is the driver loaded? STATE is RUNNING during an attack, the service does not exist otherwise
-sc.exe query windivert
+sc.exe query SteadybitWinDivert
+# which processes hold a WinDivert handle, and with which filter (windivertctl.exe ships next to wdna.exe)
+windivertctl.exe list
 # which traffic does the attack match? The extension logs "starting wdna.exe" with the mode, the duration and the
 # path of the filter file, which contains the WinDivert filter (https://reqrypt.org/windivert-doc.html#filter_language)
 Select-String "starting wdna.exe" "$env:ProgramData\Steadybit GmbH\extension-host-windows.log" | Select-Object -Last 1
 # print the filter, with the path from the log line above. The file only exists while the attack is running
 Get-Content "C:\path\from\the\log\wdna-filter-123456.txt"
-# end a network attack by hand, in case one is left over (the installer adds wdna_shutdown.exe to the PATH)
-wdna_shutdown.exe
-sc.exe stop windivert
+# end a network attack by hand, in case one is left over
+Stop-Process -Name wdna -Force
+sc.exe stop SteadybitWinDivert
 ```
 
 If the driver fails to load, check whether the host accepts it:
@@ -154,9 +156,9 @@ Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Con
 
 ```powershell
 # the QoS policies of a running attack; none are left once the attack ended
-Get-NetQosPolicy -PolicyStore ActiveStore | Where-Object Name -Like "STEADYBIT_QOS_*"
+Get-NetQosPolicy | Where-Object Name -Like "STEADYBIT_QOS_*"
 # remove leftovers by hand
-Get-NetQosPolicy -PolicyStore ActiveStore | Where-Object Name -Like "STEADYBIT_QOS_*" | Remove-NetQosPolicy -Confirm:$false
+Get-NetQosPolicy | Where-Object Name -Like "STEADYBIT_QOS_*" | Remove-NetQosPolicy -Confirm:$false
 ```
 
 #### Which value does the "Network Interface" parameter expect?

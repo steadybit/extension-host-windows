@@ -118,7 +118,7 @@ func selectsLoopbackInterface(interfaces []string) bool {
 	loopback := akn.GetLoopbackNetworkInterfaces()
 	return slices.ContainsFunc(interfaces, func(name string) bool {
 		return slices.ContainsFunc(loopback, func(l string) bool {
-			// matched like resolveInterfaceIndexes does
+			// matched like resolveInterfaces does
 			return strings.EqualFold(l, strings.TrimSpace(name))
 		})
 	})
