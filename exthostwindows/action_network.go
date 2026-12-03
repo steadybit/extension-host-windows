@@ -124,7 +124,7 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 	{
 		Name:        "excludePort",
 		Label:       "Exclude Ports",
-		Description: new("Exclude traffic to/from these ports or port ranges (e.g. 3389 or 8000-8100) on any address. Excludes always take precedence over the include restrictions above."),
+		Description: new("Exclude traffic to/from these ports or port ranges (e.g. 3389 or 8000-8100) on any address. Excludes always take precedence over the include restrictions above. Prefer port ranges over long lists of single ports: every entry adds network rules, and too many make the attack fail."),
 		Type:        action_kit_api.ActionParameterTypeStringArray,
 		Required:    new(false),
 		Advanced:    new(true),
