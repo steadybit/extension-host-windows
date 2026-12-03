@@ -79,19 +79,7 @@ func main() {
 	exthealth.SetReady(false)
 	exthealth.StartProbes(int(config.Config.HealthPort))
 
-	action_kit_sdk.RegisterAction(exthostwindows.NewShutdownAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewStopProcessAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewNetworkBlockDnsContainerAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewNetworkBlackholeContainerAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewNetworkLimitBandwidthContainerAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewNetworkDelayContainerAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewNetworkCorruptPackagesContainerAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewNetworkPackageLossContainerAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewTimetravelAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewStressCpuAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewStressIoAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewFillMemAction())
-	action_kit_sdk.RegisterAction(exthostwindows.NewFillDiskAction())
+	exthostwindows.RegisterActions()
 
 	discovery_kit_sdk.Register(exthostwindows.NewHostDiscovery())
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- feat: new `Exclude Ports` (`excludePort`) parameter on the WinDivert-based network attacks (delay, blackhole, package loss, package corruption) — spare tcp/udp traffic to/from the given ports or port ranges (e.g. `3389` or `8000-8100`) on every address. Excludes always take precedence over the include restrictions.
+- chore: test that every action parameter label and description fits the 255 characters the platform shows
+
 ## v0.6.0
 
 Behavior change: The corrupt packets will not fix the checksum anymore aligning the behavior with the network attacks for Linux.
