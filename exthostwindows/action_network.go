@@ -4,10 +4,14 @@
 package exthostwindows
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,13 +57,18 @@ var durationParamter = action_kit_api.ActionParameter{
 }
 
 var networkInterfaceParameter = action_kit_api.ActionParameter{
-	Name:        "networkInterface",
-	Label:       "Network Interface",
-	Description: new("Target Network Interface which should be affected. All if none specified."),
-	Type:        action_kit_api.ActionParameterTypeStringArray,
-	Required:    new(false),
-	Group:       new(groupTrafficFilter),
-	Order:       new(106),
+	Name:  "networkInterface",
+	Label: "Network Interface",
+	// Kept short for the tooltip, the README has the details.
+	Description: new("Interface names as Windows shows them, e.g. Ethernet 2 or vEthernet (WSL), without quotes. " +
+		"See the host.nic attribute of the target, or run Get-NetAdapter on the host. All interfaces if none specified."),
+	Type:     action_kit_api.ActionParameterTypeStringArray,
+	Required: new(false),
+	Options: new([]action_kit_api.ParameterOption{
+		action_kit_api.ParameterOptionsFromTargetAttribute{Attribute: hostNicAttribute},
+	}),
+	Group: new(groupTrafficFilter),
+	Order: new(107),
 }
 
 var commonNetworkParameters = []action_kit_api.ActionParameter{
@@ -113,6 +122,16 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 		Advanced:    new(true),
 		Group:       new(groupTrafficFilter),
 		Order:       new(105),
+	},
+	{
+		Name:        "excludePort",
+		Label:       "Exclude Ports",
+		Description: new("Exclude traffic to/from these ports or port ranges (e.g. 3389 or 8000-8100) on any address. Excludes always take precedence over the include restrictions above. Prefer port ranges over long lists of single ports: every entry adds network rules, and too many make the attack fail. Ranges within 49152-65535 also spare outgoing connections whose local port falls into them."),
+		Type:        action_kit_api.ActionParameterTypeStringArray,
+		Required:    new(false),
+		Advanced:    new(true),
+		Group:       new(groupTrafficFilter),
+		Order:       new(106),
 	},
 }
 
@@ -198,6 +217,54 @@ func (a *networkAction) Stop(ctx context.Context, state *NetworkActionState) (*a
 	return nil, nil
 }
 
+// parseExcludePorts parses the Exclude Ports parameter. Overlapping and adjacent ranges are merged, which keeps the
+// WinDivert filter short, and ports adding up to every port are rejected, as the attack would spare all tcp and udp
+// traffic.
+func parseExcludePorts(raw []string) ([]akn.PortRange, error) {
+	var ranges []akn.PortRange
+	for _, r := range raw {
+		// Only the whitespace around the entry and around the "-" is dropped: removing all of it would glue two ports
+		// entered in one field, e.g. "22 80", into another port.
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		if from, to, ok := strings.Cut(r, "-"); ok {
+			r = strings.TrimSpace(from) + "-" + strings.TrimSpace(to)
+		}
+		parsed, err := akn.ParsePortRange(r)
+		if err != nil {
+			return nil, fmt.Errorf("invalid exclude port: %w", err)
+		}
+		ranges = append(ranges, parsed)
+	}
+
+	ranges = mergePortRanges(ranges)
+	for _, r := range ranges {
+		if r.From <= akn.PortRangeAny.From && r.To >= akn.PortRangeAny.To {
+			return nil, errors.New("excluding all ports would spare all tcp and udp traffic from the attack, exclude specific ports or port ranges instead")
+		}
+	}
+	return ranges, nil
+}
+
+// mergePortRanges sorts the ranges and merges the overlapping and adjacent ones.
+func mergePortRanges(ranges []akn.PortRange) []akn.PortRange {
+	ranges = slices.Clone(ranges)
+	slices.SortFunc(ranges, func(a, b akn.PortRange) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
+	})
+	var merged []akn.PortRange
+	for _, r := range ranges {
+		if n := len(merged); n > 0 && (merged[n-1].Overlap(r) || merged[n-1].IsNeighbor(r)) {
+			merged[n-1] = merged[n-1].Merge(r)
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
+}
+
 func mapToNetworkFilter(ctx context.Context, actionConfig map[string]any, restrictedEndpoints []action_kit_api.RestrictedEndpoint) (network.Filter, action_kit_api.Messages, error) {
 	ipsAndHosts := append(
 		extutil.ToStringArray(actionConfig["ip"]),
@@ -245,6 +312,11 @@ func mapToNetworkFilter(ctx context.Context, actionConfig map[string]any, restri
 	}
 	excludes = append(excludes, userExcludes...)
 
+	excludePorts, err := parseExcludePorts(extutil.ToStringArray(actionConfig["excludePort"]))
+	if err != nil {
+		return network.Filter{}, nil, err
+	}
+
 	excludes = append(excludes, akn.ComputeExcludesForOwnIpAndPorts(config.Config.Port, config.Config.HealthPort)...)
 
 	messages := []action_kit_api.Message{} // make sure messages is not nil
@@ -264,9 +336,10 @@ func mapToNetworkFilter(ctx context.Context, actionConfig map[string]any, restri
 	}
 
 	return network.Filter{
-		Include:    includes,
-		Exclude:    excludes,
-		Interfaces: interfaces,
+		Include:      includes,
+		Exclude:      excludes,
+		ExcludePorts: excludePorts,
+		Interfaces:   interfaces,
 	}, messages, nil
 }
 
@@ -327,28 +400,38 @@ func networkInterfaces(names []string) ([]network.Interface, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to list network interfaces: %w", err)
 	}
-	indexByName := make(map[string]int, len(ifaces))
-	for _, iface := range ifaces {
-		indexByName[iface.Name] = iface.Index
-	}
+	return resolveInterfaces(names, ifaces)
+}
 
+// resolveInterfaces maps interface names to the interfaces of this host. Windows interface names (aliases) commonly
+// contain spaces and parentheses, e.g. "Ethernet 2" or "vEthernet (WSL)"; they are matched as a whole. Like Windows
+// itself, the match ignores case, and surrounding whitespace is dropped. Only an empty entry is skipped, as the platform
+// sends it for an unset parameter; a blank one is a mistake, and skipping it would attack every interface.
+func resolveInterfaces(names []string, ifaces []net.Interface) ([]network.Interface, error) {
 	var interfaces []network.Interface
 	var missing []string
 	for _, name := range names {
 		if name == "" {
 			continue
 		}
-		index, ok := indexByName[name]
-		if !ok {
-			missing = append(missing, name)
+		trimmed := strings.TrimSpace(name)
+		i := slices.IndexFunc(ifaces, func(iface net.Interface) bool {
+			return strings.EqualFold(iface.Name, trimmed)
+		})
+		if i < 0 {
+			missing = append(missing, strconv.Quote(name))
 			continue
 		}
-		interfaces = append(interfaces, network.Interface{Index: index, Name: name})
+		// Keep the name as Windows spells it, for the attack summary.
+		found := network.Interface{Index: ifaces[i].Index, Name: ifaces[i].Name}
+		if !slices.Contains(interfaces, found) {
+			interfaces = append(interfaces, found)
+		}
 	}
 	if len(missing) > 0 {
 		available := make([]string, 0, len(ifaces))
 		for _, iface := range ifaces {
-			available = append(available, iface.Name)
+			available = append(available, strconv.Quote(iface.Name))
 		}
 		return nil, fmt.Errorf("network interface %s not found, available: %s", strings.Join(missing, ", "), strings.Join(available, ", "))
 	}
