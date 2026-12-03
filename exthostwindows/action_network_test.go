@@ -106,7 +106,19 @@ func Test_mapToNetworkFilter_excludePort(t *testing.T) {
 	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"not-a-port"}}, nil)
 	require.Error(t, err)
 
-	// would spare everything and turn the attack into a no-op
+	// overlapping, adjacent, duplicate and padded entries are merged, to keep the filter short
+	filter, _, err = mapToNetworkFilter(context.Background(), map[string]any{
+		"excludePort": []any{"8050-8200", "8000-8100", "8201", "3389", " 3389 ", "9000 - 9001"},
+	}, nil)
+	require.NoError(t, err)
+	require.Equal(t, []akn.PortRange{{From: 3389, To: 3389}, {From: 8000, To: 8201}, {From: 9000, To: 9001}}, filter.ExcludePorts)
+
+	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"abc"}}, nil)
+	require.ErrorContains(t, err, "invalid exclude port")
+
+	// would spare everything and turn the attack into a no-op, also when the ranges only add up to all ports
+	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"1-30000", "30001-65534"}}, nil)
+	require.ErrorContains(t, err, "excluding all ports")
 	for _, all := range []string{"*", "1-65534"} {
 		_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"3389", all}}, nil)
 		require.ErrorContains(t, err, "excluding all ports")

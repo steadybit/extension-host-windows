@@ -4,6 +4,7 @@
 package exthostwindows
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -125,7 +126,7 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 	{
 		Name:        "excludePort",
 		Label:       "Exclude Ports",
-		Description: new("Exclude traffic to/from these ports or port ranges (e.g. 3389 or 8000-8100) on any address. Excludes always take precedence over the include restrictions above. Prefer port ranges over long lists of single ports: every entry adds network rules, and too many make the attack fail."),
+		Description: new("Exclude traffic to/from these ports or port ranges (e.g. 3389 or 8000-8100) on any address. Excludes always take precedence over the include restrictions above. Prefer port ranges over long lists of single ports: every entry adds network rules, and too many make the attack fail. Ranges within 49152-65535 also spare outgoing connections whose local port falls into them."),
 		Type:        action_kit_api.ActionParameterTypeStringArray,
 		Required:    new(false),
 		Advanced:    new(true),
@@ -216,6 +217,49 @@ func (a *networkAction) Stop(ctx context.Context, state *NetworkActionState) (*a
 	return nil, nil
 }
 
+// parseExcludePorts parses the Exclude Ports parameter. Overlapping and adjacent ranges are merged, which keeps the
+// WinDivert filter short, and ports adding up to every port are rejected, as the attack would spare all tcp and udp
+// traffic.
+func parseExcludePorts(raw []string) ([]akn.PortRange, error) {
+	var ranges []akn.PortRange
+	for _, r := range raw {
+		r = strings.Join(strings.Fields(r), "")
+		if r == "" {
+			continue
+		}
+		parsed, err := akn.ParsePortRange(r)
+		if err != nil {
+			return nil, fmt.Errorf("invalid exclude port: %w", err)
+		}
+		ranges = append(ranges, parsed)
+	}
+
+	ranges = mergePortRanges(ranges)
+	for _, r := range ranges {
+		if r.From <= akn.PortRangeAny.From && r.To >= akn.PortRangeAny.To {
+			return nil, errors.New("excluding all ports would spare all tcp and udp traffic from the attack, exclude specific ports or port ranges instead")
+		}
+	}
+	return ranges, nil
+}
+
+// mergePortRanges sorts the ranges and merges the overlapping and adjacent ones.
+func mergePortRanges(ranges []akn.PortRange) []akn.PortRange {
+	ranges = slices.Clone(ranges)
+	slices.SortFunc(ranges, func(a, b akn.PortRange) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
+	})
+	var merged []akn.PortRange
+	for _, r := range ranges {
+		if n := len(merged); n > 0 && (merged[n-1].Overlap(r) || merged[n-1].IsNeighbor(r)) {
+			merged[n-1] = merged[n-1].Merge(r)
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
+}
+
 func mapToNetworkFilter(ctx context.Context, actionConfig map[string]any, restrictedEndpoints []action_kit_api.RestrictedEndpoint) (network.Filter, action_kit_api.Messages, error) {
 	ipsAndHosts := append(
 		extutil.ToStringArray(actionConfig["ip"]),
@@ -263,12 +307,9 @@ func mapToNetworkFilter(ctx context.Context, actionConfig map[string]any, restri
 	}
 	excludes = append(excludes, userExcludes...)
 
-	excludePorts, err := utils.ParsePortRanges(extutil.ToStringArray(actionConfig["excludePort"]))
+	excludePorts, err := parseExcludePorts(extutil.ToStringArray(actionConfig["excludePort"]))
 	if err != nil {
 		return network.Filter{}, nil, err
-	}
-	if slices.Contains(excludePorts, akn.PortRangeAny) {
-		return network.Filter{}, nil, errors.New("excluding all ports would spare all tcp and udp traffic from the attack, exclude specific ports or port ranges instead")
 	}
 
 	excludes = append(excludes, akn.ComputeExcludesForOwnIpAndPorts(config.Config.Port, config.Config.HealthPort)...)
