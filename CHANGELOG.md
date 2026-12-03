@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.7.0
 
-- feat: new `Exclude Ports` (`excludePort`) parameter on the WinDivert-based network attacks (delay, blackhole, package loss, package corruption) — spare tcp/udp traffic to/from the given ports or port ranges (e.g. `3389` or `8000-8100`) on every address. Excludes always take precedence over the include restrictions.
+- build(deps): bump github.com/elastic/go-sysinfo from 1.15.5 to 1.16.0
+- chore(deps): bump extension-kit to v1.13.1 and discovery-kit SDK to v1.5.1
+- chore(deps): update action_kit_sdk to v1.4.3 and discovery_kit_sdk to v1.5.2
+- chore(deps): update discovery_kit_sdk to v1.5.3
 - chore: test that every action parameter label and description fits the 255 characters the platform shows
+- feat: exclude ports, network interface help and troubleshooting cheatsheet (#244)
+- feat: new `Exclude Ports` (`excludePort`) parameter on the WinDivert-based network attacks (delay, blackhole, package loss, package corruption) — spare tcp/udp traffic to/from the given ports or port ranges (e.g. `3389` or `8000-8100`) on every address. Excludes always take precedence over the include restrictions.
+- fix: keep parameter tooltips within the 255 characters the platform shows (#257)
 
 ## v0.6.0
 
