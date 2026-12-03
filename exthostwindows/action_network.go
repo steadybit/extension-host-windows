@@ -38,6 +38,7 @@ type networkAction struct {
 
 type NetworkActionState struct {
 	NetworkOpts json.RawMessage
+	Execution   network.Execution
 }
 
 // Make sure networkAction implements all required interfaces
@@ -162,6 +163,15 @@ func (a *networkAction) Prepare(ctx context.Context, state *NetworkActionState, 
 	}
 
 	state.NetworkOpts = rawOpts
+	state.Execution = network.Execution{Id: request.ExecutionId}
+	if ec := request.ExecutionContext; ec != nil {
+		if ec.ExperimentKey != nil {
+			state.Execution.ExperimentKey = *ec.ExperimentKey
+		}
+		if ec.ExecutionId != nil {
+			state.Execution.ExperimentExecutionId = *ec.ExecutionId
+		}
+	}
 
 	return &action_kit_api.PrepareResult{Messages: &messages}, nil
 }
@@ -182,7 +192,7 @@ func (a *networkAction) Start(ctx context.Context, state *NetworkActionState) (*
 		},
 	}}
 
-	err = network.Apply(ctx, opts)
+	err = network.Apply(ctx, state.Execution, opts)
 	if err != nil {
 		return &result, extensionKit.ToError("Failed to apply network settings.", err)
 	}
@@ -199,7 +209,7 @@ func (a *networkAction) Stop(ctx context.Context, state *NetworkActionState) (*a
 		return nil, extensionKit.ToError("Failed to deserialize network settings.", err)
 	}
 
-	if err := network.Revert(ctx, opts); err != nil {
+	if err := network.Revert(ctx, state.Execution, opts); err != nil {
 		return nil, extensionKit.ToError("Failed to revert network settings.", err)
 	}
 
@@ -274,16 +284,16 @@ func mapToNetworkFilter(ctx context.Context, actionConfig map[string]any, restri
 		})
 	}
 
-	interfaceIndexes, err := networkInterfaceIndexes(extutil.ToStringArray(actionConfig["networkInterface"]))
+	interfaces, err := networkInterfaces(extutil.ToStringArray(actionConfig["networkInterface"]))
 	if err != nil {
 		return network.Filter{}, nil, err
 	}
 
 	return network.Filter{
-		Include:          includes,
-		Exclude:          excludes,
-		ExcludePorts:     excludePorts,
-		InterfaceIndexes: interfaceIndexes,
+		Include:      includes,
+		Exclude:      excludes,
+		ExcludePorts: excludePorts,
+		Interfaces:   interfaces,
 	}, messages, nil
 }
 
@@ -334,9 +344,9 @@ func LogTestSigningStatus() {
 	}
 }
 
-// networkInterfaceIndexes fails on names that do not exist on this host: without a matching interface the filter
+// networkInterfaces fails on names that do not exist on this host: without a matching interface the filter
 // would not restrict the interfaces at all, and the attack would hit every interface.
-func networkInterfaceIndexes(names []string) ([]int, error) {
+func networkInterfaces(names []string) ([]network.Interface, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
@@ -344,15 +354,15 @@ func networkInterfaceIndexes(names []string) ([]int, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to list network interfaces: %w", err)
 	}
-	return resolveInterfaceIndexes(names, ifaces)
+	return resolveInterfaces(names, ifaces)
 }
 
-// resolveInterfaceIndexes maps interface names to their indexes. Windows interface names (aliases) commonly contain
-// spaces and parentheses, e.g. "Ethernet 2" or "vEthernet (WSL)"; they are matched as a whole. Like Windows itself,
-// the match ignores case, and surrounding whitespace is dropped. Only an empty entry is skipped, as the platform
+// resolveInterfaces maps interface names to the interfaces of this host. Windows interface names (aliases) commonly
+// contain spaces and parentheses, e.g. "Ethernet 2" or "vEthernet (WSL)"; they are matched as a whole. Like Windows
+// itself, the match ignores case, and surrounding whitespace is dropped. Only an empty entry is skipped, as the platform
 // sends it for an unset parameter; a blank one is a mistake, and skipping it would attack every interface.
-func resolveInterfaceIndexes(names []string, ifaces []net.Interface) ([]int, error) {
-	var indexes []int
+func resolveInterfaces(names []string, ifaces []net.Interface) ([]network.Interface, error) {
+	var interfaces []network.Interface
 	var missing []string
 	for _, name := range names {
 		if name == "" {
@@ -366,8 +376,10 @@ func resolveInterfaceIndexes(names []string, ifaces []net.Interface) ([]int, err
 			missing = append(missing, strconv.Quote(name))
 			continue
 		}
-		if !slices.Contains(indexes, ifaces[i].Index) {
-			indexes = append(indexes, ifaces[i].Index)
+		// Keep the name as Windows spells it, for the attack summary.
+		found := network.Interface{Index: ifaces[i].Index, Name: ifaces[i].Name}
+		if !slices.Contains(interfaces, found) {
+			interfaces = append(interfaces, found)
 		}
 	}
 	if len(missing) > 0 {
@@ -377,5 +389,5 @@ func resolveInterfaceIndexes(names []string, ifaces []net.Interface) ([]int, err
 		}
 		return nil, fmt.Errorf("network interface %s not found, available: %s", strings.Join(missing, ", "), strings.Join(available, ", "))
 	}
-	return indexes, nil
+	return interfaces, nil
 }

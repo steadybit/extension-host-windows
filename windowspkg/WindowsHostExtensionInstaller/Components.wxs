@@ -1,14 +1,17 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Fragment>
     <ComponentGroup Id="WDNA" Directory="WDNAFOLDER">
       <Component Guid="ffed4d39-be0d-443a-9e18-b5c541fe7cf1">
         <File Source="./Artifacts/wdna.exe" />
-        <File Source="./Artifacts/wdna_shutdown.exe" />
         <File Source="./Artifacts/WinDivert.dll" />
         <File Source="./Artifacts/WinDivert64.sys" />
 				<Environment Id="WdnaPath" Name="PATH" Value="[WDNAFOLDER]" Part="last" Permanent="no" Action="set" System="yes"/>
       </Component>
-			<!-- wdna.exe and wdna_shutdown.exe need the Visual C++ runtime, which Windows does not include. -->
+			<!-- Lists, watches and ends the WinDivert handles on the host, for debugging. -->
+			<Component Guid="d7b2a5a9-c1b8-4ae5-b772-82318ce0584d">
+				<File Source="./Artifacts/windivertctl.exe" />
+			</Component>
+			<!-- wdna.exe and windivertctl.exe need the Visual C++ runtime, which Windows does not include. -->
 			<Component Guid="9d268aed-53a9-46fa-9611-c7caf25eeffa">
 				<File Id="WdnaVcRuntime" Source="./Artifacts/vcruntime140.dll" />
 			</Component>
@@ -41,7 +44,10 @@
       <Component Guid="12621f61-666b-40f4-ac24-d02e4d5436ed">
 				<Environment Id="ExtensionPort" Name="STEADYBIT_EXTENSION_PORT" Value="8085" Permanent="yes" Action="create" System="yes"/>
         <File Source="./Artifacts/extension-host-windows.exe" KeyPath="yes"/>
-				<ServiceInstall Id="ServiceInstall" Type="ownProcess" Name="SteadybitWindowsHostExtension" DisplayName="!(bind.Property.ProductName)" Start="auto" Vital="yes" ErrorControl="normal"/>
+				<ServiceInstall Id="ServiceInstall" Type="ownProcess" Name="SteadybitWindowsHostExtension" DisplayName="!(bind.Property.ProductName)" Start="auto" Vital="yes" ErrorControl="normal">
+					<!-- Restarts the extension after a crash. A fatal error at startup stops the service cleanly, so it is not restarted over and over. -->
+					<util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="10" ResetPeriodInDays="1"/>
+				</ServiceInstall>
 				<ServiceControl Id="StartService" Name="SteadybitWindowsHostExtension" Start="install" Stop="both" Remove="uninstall" Wait="yes"/>
       </Component>
     </ComponentGroup>

@@ -4,6 +4,7 @@
 package network
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -238,7 +239,7 @@ func TestWinDivertBuildFilterOnlyExclude(t *testing.T) {
 
 func TestWinDivertBuildFilterInterfaces(t *testing.T) {
 	filter, err := buildWinDivertFilter(Filter{
-		InterfaceIndexes: []int{1, 2, 3},
+		Interfaces: []Interface{{Index: 1}, {Index: 2}, {Index: 3}},
 	})
 	assert.NoError(t, err)
 
@@ -257,7 +258,7 @@ func TestWinDivertBuildFilterInterfacesAndIncludeOutgoing(t *testing.T) {
 				PortRange: akn.PortRange{From: 8000, To: 8002},
 			},
 		},
-		InterfaceIndexes: []int{1, 2, 3},
+		Interfaces: []Interface{{Index: 1}, {Index: 2}, {Index: 3}},
 	}
 
 	filter, err := buildWinDivertFilter(f)
@@ -278,7 +279,7 @@ func TestWinDivertBuildFilterInterfacesAndIncludeInbound(t *testing.T) {
 				PortRange: akn.PortRange{From: 8000, To: 8002},
 			},
 		},
-		InterfaceIndexes: []int{1, 2, 3},
+		Interfaces: []Interface{{Index: 1}, {Index: 2}, {Index: 3}},
 	}
 
 	filter, err := buildWinDivertFilter(f)
@@ -448,4 +449,17 @@ func TestFilterStringListsExcludedPorts(t *testing.T) {
 	f := Filter{ExcludePorts: []akn.PortRange{{From: 3389, To: 3389}, {From: 8000, To: 8100}}}
 	f.writeStringForFilters(&sb)
 	assert.Contains(t, sb.String(), "but not from/to ports:\n 3389\n 8000-8100\n")
+}
+
+func TestLastLine(t *testing.T) {
+	assert.Equal(t, "", lastLine(""))
+	assert.Equal(t, "error: filter syntax error", lastLine("Mode: 'delay'\r\nerror: filter syntax error\r\n\r\n"))
+	assert.Equal(t, "Delay time must not be empty in delay mode.", lastLine("Mode: 'delay'\nDelay time must not be empty in delay mode."))
+}
+
+func TestWdnaExitError(t *testing.T) {
+	err := errors.New("exit status 1")
+	assert.EqualError(t, wdnaExitError(err, "Mode: 'delay'\n", "error: filter syntax error\n"), "wdna.exe exited before the WinDivert service started: error: filter syntax error: exit status 1")
+	assert.EqualError(t, wdnaExitError(err, "Delay time must not be empty in delay mode.", ""), "wdna.exe exited before the WinDivert service started: Delay time must not be empty in delay mode.: exit status 1")
+	assert.EqualError(t, wdnaExitError(nil, "", ""), "wdna.exe exited before the WinDivert service started")
 }

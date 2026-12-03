@@ -16,6 +16,7 @@ import (
 	"github.com/steadybit/discovery-kit/go/discovery_kit_sdk"
 	"github.com/steadybit/extension-host-windows/config"
 	"github.com/steadybit/extension-host-windows/exthostwindows"
+	"github.com/steadybit/extension-host-windows/exthostwindows/utils"
 	"github.com/steadybit/extension-kit/extbuild"
 	"github.com/steadybit/extension-kit/exthealth"
 	"github.com/steadybit/extension-kit/exthttp"
@@ -52,6 +53,14 @@ func main() {
 			log.Warn().Err(err).Msg("OpenTelemetry shutdown failed")
 		}
 	})
+
+	// Attacks are stopped through their job objects only, so without it their processes would outlive the extension.
+	// After the service handler, so a failure stops the service instead of triggering the restart after a crash.
+	if err := utils.KillChildProcessesOnExit(); err != nil {
+		log.Fatal().Err(err).Msg("failed to set up the job object for the attack processes")
+	}
+	// In the background, as reverting a time travel may wait for the time service.
+	go exthostwindows.RevertLeftovers()
 
 	extbuild.PrintBuildInformation()
 	extruntime.LogRuntimeInformation(zerolog.InfoLevel)

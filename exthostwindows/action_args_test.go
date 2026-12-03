@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestFillDiskOpts_Args(t *testing.T) {
+func TestFillDiskOpts_DdArgs(t *testing.T) {
 	tests := []struct {
 		name          string
 		opts          FillDiskOpts
@@ -18,35 +18,27 @@ func TestFillDiskOpts_Args(t *testing.T) {
 		wantBlockSize uint
 	}{
 		{
-			name: "at once",
-			opts: FillDiskOpts{Method: AtOnce, FilePath: `C:\temp\disk-fill`, ByteSize: 200_000_000, BlockSize: 5},
-			want: []string{"file", "createNew", `C:\temp\disk-fill`, "200000000"},
-			// block size is not relevant for fsutil
-			wantBlockSize: 5,
-		},
-		{
 			name:          "over time",
-			opts:          FillDiskOpts{Method: OverTime, FilePath: `C:\temp\disk-fill`, ByteSize: 200_000_000, BlockSize: 5},
-			want:          []string{"dd", `of=C:\temp\disk-fill`, "iflag=fullblock", "bs=5M", "count=40"},
+			opts:          FillDiskOpts{ByteSize: 200_000_000, BlockSize: 5},
+			want:          []string{"dd", "iflag=fullblock", "bs=5M", "count=40"},
 			wantBlockSize: 5,
 		},
 		{
 			name:          "over time with block size larger than allocation",
-			opts:          FillDiskOpts{Method: OverTime, FilePath: `C:\temp\disk-fill`, ByteSize: 3_000_000, BlockSize: 5},
-			want:          []string{"dd", `of=C:\temp\disk-fill`, "iflag=fullblock", "bs=3M", "count=1"},
+			opts:          FillDiskOpts{ByteSize: 3_000_000, BlockSize: 5},
+			want:          []string{"dd", "iflag=fullblock", "bs=3M", "count=1"},
 			wantBlockSize: 3,
 		},
 		{
-			name: "unknown method",
-			opts: FillDiskOpts{Method: "UNKNOWN", FilePath: `C:\temp\disk-fill`, ByteSize: 3_000_000, BlockSize: 5},
-			want: []string{},
-			// block size is untouched
-			wantBlockSize: 5,
+			name:          "over time with less than a megabyte",
+			opts:          FillDiskOpts{ByteSize: 500_000, BlockSize: 5},
+			want:          []string{"dd", "iflag=fullblock", "bs=1M", "count=0"},
+			wantBlockSize: 1,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.opts.Args())
+			assert.Equal(t, tt.want, tt.opts.DdArgs())
 			assert.Equal(t, tt.wantBlockSize, tt.opts.BlockSize)
 		})
 	}

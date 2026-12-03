@@ -16,28 +16,6 @@ func Test_PSPowershellCommand(t *testing.T) {
 	require.Contains(t, cmd.Args, arg1)
 }
 
-func Test_PSIsProcessRunning_ProcessExists(t *testing.T) {
-	isRunning, err := IsProcessRunning("explorer")
-	require.NoError(t, err)
-	require.True(t, isRunning)
-}
-
-func Test_PSIsProcessRunning_NoProcess(t *testing.T) {
-	isRunning, err := IsProcessRunning("explorer-wsad")
-	require.NoError(t, err)
-	require.False(t, isRunning)
-}
-
-func Test_PSStopProcess_NoProcess(t *testing.T) {
-	err := StopProcess("explorer-wsad")
-	require.NoError(t, err)
-}
-
-func Test_PSStopProcess(t *testing.T) {
-	err := StopProcess("explorer")
-	require.NoError(t, err)
-}
-
 func Test_PSIsExecutableOperational_Yes(t *testing.T) {
 	err := IsExecutableOperational("powershell", "-h")
 	require.NoError(t, err)

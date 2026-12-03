@@ -10,6 +10,7 @@ import (
 
 	"github.com/steadybit/action-kit/go/action_kit_api/v2"
 	akn "github.com/steadybit/action-kit/go/action_kit_commons/network"
+	"github.com/steadybit/extension-host-windows/exthostwindows/network"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,15 +78,15 @@ func Test_mapToNetworkFilter_networkInterface(t *testing.T) {
 
 	filter, _, err := mapToNetworkFilter(context.Background(), map[string]any{"networkInterface": []any{ifaces[0].Name}}, nil)
 	require.NoError(t, err)
-	require.Equal(t, []int{ifaces[0].Index}, filter.InterfaceIndexes)
+	require.Equal(t, []network.Interface{{Index: ifaces[0].Index, Name: ifaces[0].Name}}, filter.Interfaces)
 
 	filter, _, err = mapToNetworkFilter(context.Background(), map[string]any{}, nil)
 	require.NoError(t, err)
-	require.Empty(t, filter.InterfaceIndexes)
+	require.Empty(t, filter.Interfaces)
 
 	filter, _, err = mapToNetworkFilter(context.Background(), map[string]any{"networkInterface": []any{""}}, nil)
 	require.NoError(t, err)
-	require.Empty(t, filter.InterfaceIndexes)
+	require.Empty(t, filter.Interfaces)
 
 	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"networkInterface": []any{ifaces[0].Name, "no-such-nic"}}, nil)
 	require.ErrorContains(t, err, `network interface "no-such-nic" not found`)
@@ -112,7 +113,7 @@ func Test_mapToNetworkFilter_excludePort(t *testing.T) {
 	}
 }
 
-func Test_resolveInterfaceIndexes(t *testing.T) {
+func Test_resolveInterfaces(t *testing.T) {
 	ifaces := []net.Interface{
 		{Index: 1, Name: "Loopback Pseudo-Interface 1"},
 		{Index: 7, Name: "Ethernet"},
@@ -146,15 +147,25 @@ func Test_resolveInterfaceIndexes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := resolveInterfaceIndexes(tt.names, ifaces)
+			got, err := resolveInterfaces(tt.names, ifaces)
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tt.want, got)
+			var indexes []int
+			for _, iface := range got {
+				indexes = append(indexes, iface.Index)
+			}
+			require.Equal(t, tt.want, indexes)
 		})
 	}
+
+	t.Run("names are reported as Windows spells them", func(t *testing.T) {
+		got, err := resolveInterfaces([]string{" wi-fi "}, ifaces)
+		require.NoError(t, err)
+		require.Equal(t, []network.Interface{{Index: 31, Name: "Wi-Fi"}}, got)
+	})
 }
 
 func Test_networkInterfaceParameter_suggestsDiscoveredInterfaces(t *testing.T) {
