@@ -116,6 +116,10 @@ func Test_mapToNetworkFilter_excludePort(t *testing.T) {
 	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"abc"}}, nil)
 	require.ErrorContains(t, err, "invalid exclude port")
 
+	// several ports in one entry are rejected, not glued into another port
+	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"22 80"}}, nil)
+	require.ErrorContains(t, err, "invalid exclude port")
+
 	// would spare everything and turn the attack into a no-op, also when the ranges only add up to all ports
 	_, _, err = mapToNetworkFilter(context.Background(), map[string]any{"excludePort": []any{"1-30000", "30001-65534"}}, nil)
 	require.ErrorContains(t, err, "excluding all ports")

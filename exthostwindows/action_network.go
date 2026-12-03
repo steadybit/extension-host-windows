@@ -223,9 +223,14 @@ func (a *networkAction) Stop(ctx context.Context, state *NetworkActionState) (*a
 func parseExcludePorts(raw []string) ([]akn.PortRange, error) {
 	var ranges []akn.PortRange
 	for _, r := range raw {
-		r = strings.Join(strings.Fields(r), "")
+		// Only the whitespace around the entry and around the "-" is dropped: removing all of it would glue two ports
+		// entered in one field, e.g. "22 80", into another port.
+		r = strings.TrimSpace(r)
 		if r == "" {
 			continue
+		}
+		if from, to, ok := strings.Cut(r, "-"); ok {
+			r = strings.TrimSpace(from) + "-" + strings.TrimSpace(to)
 		}
 		parsed, err := akn.ParsePortRange(r)
 		if err != nil {
