@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Steadybit GmbH
+
+package utils
+
+import (
+	"errors"
+	"os/exec"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func startWatched(t *testing.T, executionId uuid.UUID, exitCode string) {
+	t.Helper()
+	cmd := exec.Command("cmd", "/c", "exit", exitCode)
+	err := StartWatchedAttackProcess(executionId, cmd, func(waitErr error) error {
+		if waitErr != nil {
+			return errors.New("tool failed")
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = StopAttackProcesses(executionId, 0) })
+}
+
+func TestAttackFailureReportsAFailedProcessOnce(t *testing.T) {
+	executionId := uuid.New()
+	startWatched(t, executionId, "3")
+
+	assert.EqualError(t, AttackFailure(executionId, 10*time.Second), "tool failed")
+	assert.NoError(t, AttackFailure(executionId, 0))
+}
+
+func TestAttackFailureIsNilForASucceededProcess(t *testing.T) {
+	executionId := uuid.New()
+	startWatched(t, executionId, "0")
+
+	assert.NoError(t, AttackFailure(executionId, 10*time.Second))
+}
+
+func TestAttackFailureIsGoneOnceTheAttackIsStopped(t *testing.T) {
+	executionId := uuid.New()
+	startWatched(t, executionId, "3")
+	require.NoError(t, StopAttackProcesses(executionId, 0))
+
+	assert.NoError(t, AttackFailure(executionId, 0))
+}
+
+func TestAttackFailureIsNilForAnUnwatchedProcess(t *testing.T) {
+	executionId := uuid.New()
+	cmd := exec.Command("cmd", "/c", "exit", "3")
+	require.NoError(t, StartAttackProcess(executionId, cmd))
+	t.Cleanup(func() { _ = StopAttackProcesses(executionId, 0) })
+	_ = cmd.Wait()
+
+	assert.NoError(t, AttackFailure(executionId, 0))
+}
