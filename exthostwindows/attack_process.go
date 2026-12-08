@@ -37,7 +37,7 @@ func runAttackProcess(executionId uuid.UUID, cmd *exec.Cmd) error {
 		if len(out) > attackOutputTail {
 			out = "..." + out[len(out)-attackOutputTail:]
 		}
-		return extension_kit.ToError(fmt.Sprintf("%s failed before the attack ended.", filepath.Base(cmd.Path)), fmt.Errorf("%w, output: %s", err, out))
+		return extension_kit.ToError(fmt.Sprintf("%s failed before the attack ended", filepath.Base(cmd.Path)), fmt.Errorf("%w, output: %s", err, out))
 	})
 }
 
@@ -60,10 +60,16 @@ func stopAttack(executionId uuid.UUID, stoppedMessage string) (*action_kit_api.S
 	// Taken before stopping: terminating the processes makes them end with an error, too.
 	failure := utils.AttackFailure(executionId, 0)
 	if err := utils.StopAttackProcesses(executionId, 0); err != nil {
+		if failure != nil {
+			return nil, fmt.Errorf("%w; the attack had already failed: %s", err, failure.Error())
+		}
 		return nil, err
 	}
 	if failure != nil {
-		return nil, failure
+		// In the result, not as an error: the agent retries a stop that answers with an error, and the failure is
+		// taken once. A result is remembered and answers the retry.
+		e := extension_kit.AsExtensionError(failure, "Failed to stop action.")
+		return &action_kit_api.StopResult{Error: &action_kit_api.ActionKitError{Title: e.Title, Detail: e.Detail}}, nil
 	}
 	return &action_kit_api.StopResult{Messages: infoMessage(stoppedMessage)}, nil
 }

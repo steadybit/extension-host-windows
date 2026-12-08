@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -48,14 +49,16 @@ type attackJob struct {
 	mu     sync.Mutex
 	closed bool
 	handle windows.Handle
-	// exit is how the process started with StartWatchedAttackProcess ended, until AttackFailure took it.
+	// exit is how the process started with StartWatchedAttackProcess ended.
 	exit *attackExit
 }
 
-// attackExit is closed once the watched process of an attack has ended, err is its failure, if any.
+// attackExit is closed once the watched process of an attack has ended, err is its failure, if any. taken is set once
+// AttackFailure reported it.
 type attackExit struct {
-	done chan struct{}
-	err  error
+	done  chan struct{}
+	err   error
+	taken atomic.Bool
 }
 
 func newAttackJob() (*attackJob, error) {
@@ -275,14 +278,14 @@ func startAttackProcess(executionId uuid.UUID, cmd *exec.Cmd, watch bool) (*atta
 }
 
 // AttackFailure takes the failure of the process started with StartWatchedAttackProcess, waiting up to wait for it to
-// end. It is nil if the process did not fail, has not ended in time, or the failure was taken before.
+// end. It is nil if the process did not fail, has not ended in time, or the failure was taken before. A process that
+// has not ended keeps its failure for a later call.
 func AttackFailure(executionId uuid.UUID, wait time.Duration) error {
 	job, _ := lockAttackJob(executionId, false)
 	if job == nil {
 		return nil
 	}
 	exit := job.exit
-	job.exit = nil
 	job.mu.Unlock()
 	if exit == nil {
 		return nil
@@ -295,7 +298,10 @@ func AttackFailure(executionId uuid.UUID, wait time.Duration) error {
 	}
 	select {
 	case <-exit.done:
-		return exit.err
+		if exit.taken.CompareAndSwap(false, true) {
+			return exit.err
+		}
+		return nil
 	default:
 		return nil
 	}

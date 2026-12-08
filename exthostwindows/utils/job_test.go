@@ -59,3 +59,18 @@ func TestAttackFailureIsNilForAnUnwatchedProcess(t *testing.T) {
 
 	assert.NoError(t, AttackFailure(executionId, 0))
 }
+
+func TestAttackFailureKeepsTheFailureOfARunningProcess(t *testing.T) {
+	executionId := uuid.New()
+	cmd := exec.Command("cmd", "/c", "ping", "-n", "3", "127.0.0.1", ">nul", "&", "exit", "3")
+	require.NoError(t, StartWatchedAttackProcess(executionId, cmd, func(waitErr error) error {
+		if waitErr != nil {
+			return errors.New("tool failed")
+		}
+		return nil
+	}))
+	t.Cleanup(func() { _ = StopAttackProcesses(executionId, 0) })
+
+	assert.NoError(t, AttackFailure(executionId, 0))
+	assert.EqualError(t, AttackFailure(executionId, 10*time.Second), "tool failed")
+}
