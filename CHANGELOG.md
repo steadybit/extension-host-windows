@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: sentence case for all user-visible labels, following the [wording guide](https://github.com/steadybit/extension-kit/blob/main/docs/wording.md)
+
 ## v0.7.1
 
 - chore(deps): update discovery_kit_sdk to v1.6.0
