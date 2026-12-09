@@ -127,7 +127,7 @@ func TestActionStressCpu_Prepare(t *testing.T) {
 				}),
 			},
 
-			wantedError: "CPU load must be in an inclusive range from 1%% to 100%%",
+			wantedError: "CPU load must be in an inclusive range from 1% to 100%",
 		},
 		{
 			name: "Should return error invalid cpu load",
@@ -147,7 +147,7 @@ func TestActionStressCpu_Prepare(t *testing.T) {
 				}),
 			},
 
-			wantedError: "CPU load must be in an inclusive range from 1%% to 100%%",
+			wantedError: "CPU load must be in an inclusive range from 1% to 100%",
 		},
 		{
 			name: "Should return error invalid process priority",
@@ -167,7 +167,7 @@ func TestActionStressCpu_Prepare(t *testing.T) {
 				}),
 			},
 
-			wantedError: "Priority must be one of the following: 'Normal', 'Above normal', 'High', 'Real time'",
+			wantedError: "Priority must be one of the following: 'Normal', 'AboveNormal', 'High', 'RealTime'",
 		},
 	}
 

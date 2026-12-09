@@ -55,11 +55,11 @@ var (
 	targetSelectionTemplates = []action_kit_api.TargetSelectionTemplate{
 		{
 			Label:       "Host name",
-			Description: new("Find host by host name."),
+			Description: new("Find host by host name"),
 			Query:       hostNameAttribute + "=\"\"",
 		}, {
 			Label:       "Host OS family",
-			Description: new("Find host by host OS family."),
+			Description: new("Find host by host OS family"),
 			Query:       hostOsFamilyAttribute + "=\"windows\"",
 		},
 	}
