@@ -293,7 +293,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			{
 				Name:         "size",
 				Label:        "Fill value (depending on mode)",
-				Description:  new("Depending on the mode, specify the percentage of filled disk space or the number of Megabytes to be written or left free."),
+				Description:  new("Depending on the mode, specify the percentage of filled disk space or the number of megabytes to be written or left free."),
 				Type:         action_kit_api.Integer,
 				DefaultValue: new("80"),
 				Required:     new(true),
