@@ -49,7 +49,7 @@ func (a *stopProcessAction) NewEmptyState() StopProcessActionState {
 func (a *stopProcessAction) Describe() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.stop-process", BaseActionID),
-		Label:       "Stop Processes",
+		Label:       "Stop processes",
 		Description: "Stop targeted processes in the given duration.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(stopProcessIcon),

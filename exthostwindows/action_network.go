@@ -58,7 +58,7 @@ var durationParamter = action_kit_api.ActionParameter{
 
 var networkInterfaceParameter = action_kit_api.ActionParameter{
 	Name:  "networkInterface",
-	Label: "Network Interface",
+	Label: "Network interface",
 	// Kept short for the tooltip, the README has the details.
 	Description: new("Interface names as Windows shows them, e.g. Ethernet 2 or vEthernet (WSL), without quotes. " +
 		"See the host.nic attribute of the target, or run Get-NetAdapter on the host. All interfaces if none specified."),
@@ -75,7 +75,7 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 	durationParamter,
 	{
 		Name:         "hostname",
-		Label:        "Include Hostnames",
+		Label:        "Include hostnames",
 		Description:  new("Restrict to/from which hosts the traffic is affected."),
 		Type:         action_kit_api.ActionParameterTypeStringArray,
 		DefaultValue: new(""),
@@ -95,7 +95,7 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 	},
 	{
 		Name:         "port",
-		Label:        "Include Ports",
+		Label:        "Include ports",
 		Description:  new("Restrict to/from which ports the traffic is affected."),
 		Type:         action_kit_api.ActionParameterTypeStringArray,
 		DefaultValue: new(""),
@@ -105,7 +105,7 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 	},
 	{
 		Name:        "excludeHostname",
-		Label:       "Exclude Hostnames",
+		Label:       "Exclude hostnames",
 		Description: new("Exclude traffic to/from these hosts from being affected. Excludes always take precedence over the include restrictions above (hostnames, IPs/CIDRs, ports)."),
 		Type:        action_kit_api.ActionParameterTypeStringArray,
 		Required:    new(false),
@@ -125,7 +125,7 @@ var commonNetworkParameters = []action_kit_api.ActionParameter{
 	},
 	{
 		Name:        "excludePort",
-		Label:       "Exclude Ports",
+		Label:       "Exclude ports",
 		Description: new("Exclude traffic to/from these ports or port ranges (e.g. 3389 or 8000-8100), whatever the address. Excludes take precedence over the include restrictions above. Prefer ranges over many single ports: too many entries make the attack fail."),
 		Type:        action_kit_api.ActionParameterTypeStringArray,
 		Required:    new(false),
@@ -160,7 +160,7 @@ func (a *networkAction) Prepare(ctx context.Context, state *NetworkActionState, 
 
 	rawOpts, err := json.Marshal(opts)
 	if err != nil {
-		return nil, extensionKit.ToError("Failed to serialize network settings.", err)
+		return nil, extensionKit.ToError("Failed to serialize network settings", err)
 	}
 
 	state.NetworkOpts = rawOpts
@@ -183,7 +183,7 @@ func (a *networkAction) Start(ctx context.Context, state *NetworkActionState) (*
 
 	opts, err := a.optsDecoder(state.NetworkOpts)
 	if err != nil {
-		return nil, extensionKit.ToError("Failed to deserialize network settings.", err)
+		return nil, extensionKit.ToError("Failed to deserialize network settings", err)
 	}
 
 	result := action_kit_api.StartResult{Messages: &action_kit_api.Messages{
@@ -195,7 +195,7 @@ func (a *networkAction) Start(ctx context.Context, state *NetworkActionState) (*
 
 	err = network.Apply(ctx, state.Execution, opts)
 	if err != nil {
-		return &result, extensionKit.ToError("Failed to apply network settings.", err)
+		return &result, extensionKit.ToError("Failed to apply network settings", err)
 	}
 
 	return &result, nil
@@ -207,11 +207,11 @@ func (a *networkAction) Stop(ctx context.Context, state *NetworkActionState) (*a
 
 	opts, err := a.optsDecoder(state.NetworkOpts)
 	if err != nil {
-		return nil, extensionKit.ToError("Failed to deserialize network settings.", err)
+		return nil, extensionKit.ToError("Failed to deserialize network settings", err)
 	}
 
 	if err := network.Revert(ctx, state.Execution, opts); err != nil {
-		return nil, extensionKit.ToError("Failed to revert network settings.", err)
+		return nil, extensionKit.ToError("Failed to revert network settings", err)
 	}
 
 	return nil, nil

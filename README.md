@@ -26,18 +26,18 @@ extensions:
 
 ## Installation
 
-### Windows Installer
+### Windows installer
 
 **Note**: Only x64 systems are supported.
 
 Download the latest Windows installer [here](https://windows-registry.steadybit.com/steadybit-extension-host-windows/windows-host-extension-latest.zip). SHA-256 checksum of the artifact can be found [here](https://windows-registry.steadybit.com/steadybit-extension-host-windows/windows-host-extension-latest.sha256).
 
-Specific versions of the Windows Host Extension can be found in the [Steadybit Windows Registry](https://windows-registry.steadybit.com/#steadybit-extension-host-windows/).
+Specific versions of the Windows host extension can be found in the [Steadybit Windows Registry](https://windows-registry.steadybit.com/#steadybit-extension-host-windows/).
 
 As the extension requires extended privileges to execute host attacks, like injecting network traffic errors, the installer and the extension need to be executed as an **Administrator user**.
 During installation, a Windows Service named `SteadybitWindowsHostExtension` is created and configured. It runs on startup on port `8085` and, by default, only accepts connections from the same host (`localhost`).
 
-#### Pre-Release Versions
+#### Pre-release versions
 
 Pre-Release versions of the extension may contain a test-signed Windows network driver.
 The driver is used to execute network attacks and essential to the extension.
@@ -124,7 +124,7 @@ Restart-Service SteadybitWindowsHostExtension
 
 #### What is the network driver doing?
 
-The network attacks "Block Traffic", "Block DNS", "Delay Outgoing Traffic", "Drop Outgoing Traffic" and "Corrupt Outgoing Packages" are executed by `wdna.exe`, which loads the [WinDivert](https://github.com/steadybit/WinDivert) driver for the duration of the attack. Neither the process nor the driver are present while no attack is running.
+The network attacks "Block traffic", "Block DNS", "Delay outgoing traffic", "Drop outgoing traffic" and "Corrupt outgoing packages" are executed by `wdna.exe`, which loads the [WinDivert](https://github.com/steadybit/WinDivert) driver for the duration of the attack. Neither the process nor the driver are present while no attack is running.
 
 ```powershell
 # is an attack running? wdna.exe only lives for the duration of an attack
@@ -152,7 +152,7 @@ bcdedit.exe /enum "{current}" | Select-String testsigning
 Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Control Manager" } -MaxEvents 200 | Where-Object Message -Match "windivert"
 ```
 
-"Limit Outgoing Bandwidth" does not use the driver, but Windows policy-based QoS:
+"Limit outgoing bandwidth" does not use the driver, but Windows policy-based QoS:
 
 ```powershell
 # the QoS policies of a running attack; none are left once the attack ended
@@ -174,9 +174,9 @@ Get-NetAdapter | Format-Table Name, InterfaceDescription, ifIndex, Status
 
 #### Sparing traffic from a network attack
 
-"Block Traffic", "Delay Outgoing Traffic", "Drop Outgoing Traffic" and "Corrupt Outgoing Packages" take excludes, which always win over the include restrictions:
+"Block traffic", "Delay outgoing traffic", "Drop outgoing traffic" and "Corrupt outgoing packages" take excludes, which always win over the include restrictions:
 
-- **Exclude IPs/CIDRs** and **Exclude Hostnames** spare all traffic to/from these addresses, on every port.
-- **Exclude Ports** spares the traffic to/from these ports or port ranges (e.g. `3389` or `8000-8100`), on every address. Use it e.g. to keep RDP (`3389`) or WinRM (`5985-5986`) sessions alive while all other traffic is affected.
+- **Exclude IPs/CIDRs** and **Exclude hostnames** spare all traffic to/from these addresses, on every port.
+- **Exclude ports** spares the traffic to/from these ports or port ranges (e.g. `3389` or `8000-8100`), on every address. Use it e.g. to keep RDP (`3389`) or WinRM (`5985-5986`) sessions alive while all other traffic is affected.
 
-Sparing a port on a single address only is not supported. "Limit Outgoing Bandwidth" and "Block DNS" have no excludes.
+Sparing a port on a single address only is not supported. "Limit outgoing bandwidth" and "Block DNS" have no excludes.

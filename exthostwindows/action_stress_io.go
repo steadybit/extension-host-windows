@@ -192,7 +192,7 @@ func getStressIoDescription() action_kit_api.ActionDescription {
 		Parameters: []action_kit_api.ActionParameter{
 			{
 				Name:         "stressLayer",
-				Label:        "IO Stress Layer",
+				Label:        "IO stress layer",
 				Description:  new("On which layer IO is stressed?"),
 				Type:         action_kit_api.ActionParameterTypeString,
 				DefaultValue: new(string(IOStressLayers.NamedPartition)),
@@ -200,22 +200,22 @@ func getStressIoDescription() action_kit_api.ActionDescription {
 				Order:        new(1),
 				Options: &[]action_kit_api.ParameterOption{
 					action_kit_api.ExplicitParameterOption{
-						Label: "File System - requires file path in the next field",
+						Label: "File system - requires file path in the next field",
 						Value: string(IOStressLayers.FileSystem),
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "Named Partition - requires drive letter in the next field",
+						Label: "Named partition - requires drive letter in the next field",
 						Value: string(IOStressLayers.NamedPartition),
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "Physical Disk - requires disk id in the next field",
+						Label: "Physical disk - requires disk ID in the next field",
 						Value: string(IOStressLayers.PhysicalDisk),
 					},
 				},
 			},
 			{
 				Name:        "stressLayerInput",
-				Label:       "Stress Layer Input",
+				Label:       "Stress layer input",
 				Description: new("Based on the previous answer add the value here."),
 				Type:        action_kit_api.ActionParameterTypeString,
 				Required:    new(true),
@@ -223,7 +223,7 @@ func getStressIoDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "threadCount",
-				Label:        "Thread Count",
+				Label:        "Thread count",
 				Description:  new("Total number of threads used in the attack."),
 				Type:         action_kit_api.ActionParameterTypeInteger,
 				Required:     new(true),
@@ -239,7 +239,7 @@ func getStressIoDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "disableSwHwCaching",
-				Label:        "Disable Software & Hardware Caching",
+				Label:        "Disable software & hardware caching",
 				Description:  new("Disables both software and hardware write caching."),
 				Type:         action_kit_api.ActionParameterTypeBoolean,
 				DefaultValue: new("true"),

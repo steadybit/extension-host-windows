@@ -45,7 +45,7 @@ func getNetworkBlockDnsDescription() action_kit_api.ActionDescription {
 			durationParamter,
 			{
 				Name:         "dnsPort",
-				Label:        "DNS Port",
+				Label:        "DNS port",
 				Description:  new("dnsPort"),
 				Type:         action_kit_api.ActionParameterTypeInteger,
 				DefaultValue: new("53"),
