@@ -8,7 +8,7 @@ To build this extension locally, you need:
 - [GNU Make](https://www.gnu.org/software/make/)
 - A Windows build environment for producing the MSI installer (the `installer` target requires a Windows host)
 
-## Getting Started
+## Getting started
 
 1. Clone the repository
 2. `$ make tidy`
@@ -27,7 +27,7 @@ The `Makefile` in the project root contains commands to easily run common admin 
 | `$ make artifact`  | Package a ZIP with the extension and all required files.                    |
 | `$ make installer` | Build the Windows MSI installer (requires Windows host).                    |
 
-## Releasing the Code
+## Releasing the code
 
 To make a new release, do the following:
 
