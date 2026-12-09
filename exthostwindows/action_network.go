@@ -160,7 +160,7 @@ func (a *networkAction) Prepare(ctx context.Context, state *NetworkActionState, 
 
 	rawOpts, err := json.Marshal(opts)
 	if err != nil {
-		return nil, extensionKit.ToError("Failed to serialize network settings.", err)
+		return nil, extensionKit.ToError("Failed to serialize network settings", err)
 	}
 
 	state.NetworkOpts = rawOpts
@@ -183,7 +183,7 @@ func (a *networkAction) Start(ctx context.Context, state *NetworkActionState) (*
 
 	opts, err := a.optsDecoder(state.NetworkOpts)
 	if err != nil {
-		return nil, extensionKit.ToError("Failed to deserialize network settings.", err)
+		return nil, extensionKit.ToError("Failed to deserialize network settings", err)
 	}
 
 	result := action_kit_api.StartResult{Messages: &action_kit_api.Messages{
@@ -195,7 +195,7 @@ func (a *networkAction) Start(ctx context.Context, state *NetworkActionState) (*
 
 	err = network.Apply(ctx, state.Execution, opts)
 	if err != nil {
-		return &result, extensionKit.ToError("Failed to apply network settings.", err)
+		return &result, extensionKit.ToError("Failed to apply network settings", err)
 	}
 
 	return &result, nil
@@ -207,11 +207,11 @@ func (a *networkAction) Stop(ctx context.Context, state *NetworkActionState) (*a
 
 	opts, err := a.optsDecoder(state.NetworkOpts)
 	if err != nil {
-		return nil, extensionKit.ToError("Failed to deserialize network settings.", err)
+		return nil, extensionKit.ToError("Failed to deserialize network settings", err)
 	}
 
 	if err := network.Revert(ctx, state.Execution, opts); err != nil {
-		return nil, extensionKit.ToError("Failed to revert network settings.", err)
+		return nil, extensionKit.ToError("Failed to revert network settings", err)
 	}
 
 	return nil, nil

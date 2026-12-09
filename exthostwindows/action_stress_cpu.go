@@ -118,13 +118,13 @@ func stressCpu() stressOptsProvider {
 		cpuLoad := extutil.ToInt(request.Config["cpuLoad"])
 
 		if cpuLoad < 1 || cpuLoad > 100 {
-			return nil, extension_kit.ToError("cpu load must be in an inclusive range from 1%% to 100%%", nil)
+			return nil, extension_kit.ToError("CPU load must be in an inclusive range from 1%% to 100%%", nil)
 		}
 
 		priority := ProcessPriority(extutil.ToString(request.Config["priority"]))
 
 		if !priority.IsValid() {
-			return nil, extension_kit.ToError("priority must be one of the following: 'Normal', 'Above Normal', 'High', 'RealTime'.", nil)
+			return nil, extension_kit.ToError("Priority must be one of the following: 'Normal', 'Above normal', 'High', 'Real time'", nil)
 		}
 
 		return &CpuStressOpts{
