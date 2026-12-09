@@ -54,8 +54,8 @@ const (
 var (
 	targetSelectionTemplates = []action_kit_api.TargetSelectionTemplate{
 		{
-			Label:       "Host name",
-			Description: new("Find host by host name"),
+			Label:       "Hostname",
+			Description: new("Find host by hostname"),
 			Query:       hostNameAttribute + "=\"\"",
 		}, {
 			Label:       "Host OS family",
