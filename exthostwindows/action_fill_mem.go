@@ -142,7 +142,7 @@ func fillMem() fillMemOptsProvider {
 func getFillMemDescription() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.fill_mem", BaseActionID),
-		Label:       "Fill Memory",
+		Label:       "Fill memory",
 		Description: "Fills the memory of the host for the given duration.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(fillMemoryIcon),

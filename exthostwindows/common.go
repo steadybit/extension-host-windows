@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	WindowsHostTechnology = "Windows Host"
+	WindowsHostTechnology = "Windows host"
 
 	targetID   = "com.steadybit.extension_host_windows.host"
 	targetIcon = "data:image/svg+xml,%3Csvg%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M3%2011.53H11.53V3H3V11.53ZM3%2021H11.53V12.47H3V21ZM12.47%2021H21V12.47H12.47V21ZM12.47%203V11.53H21V3H12.47Z%22%20fill%3D%22currentColor%22%2F%3E%3C%2Fsvg%3E"
@@ -54,12 +54,12 @@ const (
 var (
 	targetSelectionTemplates = []action_kit_api.TargetSelectionTemplate{
 		{
-			Label:       "host name",
+			Label:       "Host name",
 			Description: new("Find host by host name."),
 			Query:       hostNameAttribute + "=\"\"",
 		}, {
-			Label:       "host os family",
-			Description: new("Find host by host os family."),
+			Label:       "Host OS family",
+			Description: new("Find host by host OS family."),
 			Query:       hostOsFamilyAttribute + "=\"windows\"",
 		},
 	}

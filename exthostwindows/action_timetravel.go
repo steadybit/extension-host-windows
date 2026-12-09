@@ -54,7 +54,7 @@ func (a *timeTravelAction) NewEmptyState() TimeTravelActionState {
 func (a *timeTravelAction) Describe() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.timetravel", BaseActionID),
-		Label:       "Time Travel",
+		Label:       "Time travel",
 		Description: "Change the system time by the given offset.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(timeTravelIcon),

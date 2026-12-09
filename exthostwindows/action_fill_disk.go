@@ -242,7 +242,7 @@ func calculateAllocation(fillMode FillMode, driveLetter string, percentageOrMega
 func getFillDiskDescription() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.fill_disk", BaseActionID),
-		Label:       "Fill Disk",
+		Label:       "Fill disk",
 		Description: "Fills the disk of the host for the given duration.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(string(fillDiskIcon)),
@@ -292,7 +292,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "size",
-				Label:        "Fill Value (depending on Mode)",
+				Label:        "Fill value (depending on mode)",
 				Description:  new("Depending on the mode, specify the percentage of filled disk space or the number of Megabytes to be written or left free."),
 				Type:         action_kit_api.Integer,
 				DefaultValue: new("80"),
@@ -301,7 +301,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "path",
-				Label:        "File Destination",
+				Label:        "File destination",
 				Description:  new("Where to temporarily write the file for filling the disk. It will be cleaned up afterwards."),
 				Type:         action_kit_api.String,
 				DefaultValue: new("C:\\"),
@@ -331,7 +331,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "blocksize",
-				Label:        "Block Size (in MBytes) of the File to Write for method `OverTime`",
+				Label:        "Block size (in MBytes) of the file to write for method `Over time`",
 				Description:  new("Define the block size for writing the file with the dd command. If the block size is larger than the fill value, the fill value will be used as block size."),
 				Type:         action_kit_api.Integer,
 				DefaultValue: new("5"),

@@ -34,7 +34,7 @@ func NewNetworkLimitBandwidthContainerAction() action_kit_sdk.Action[NetworkActi
 func getNetworkLimitBandwidthDescription() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.network_bandwidth", BaseActionID),
-		Label:       "Limit Outgoing Bandwidth",
+		Label:       "Limit outgoing bandwidth",
 		Description: "Limit available egress network bandwidth.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(bandwidthIcon),
@@ -50,7 +50,7 @@ func getNetworkLimitBandwidthDescription() action_kit_api.ActionDescription {
 			durationParamter,
 			{
 				Name:         "bandwidth",
-				Label:        "Network Bandwidth",
+				Label:        "Network bandwidth",
 				Description:  new("How much traffic should be allowed per second?"),
 				Type:         action_kit_api.ActionParameterTypeBitrate,
 				DefaultValue: new("1024kbit"),
@@ -59,7 +59,7 @@ func getNetworkLimitBandwidthDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:  "filter",
-				Label: "Traffic Filter",
+				Label: "Traffic filter",
 				Type:  action_kit_api.ActionParameterTypeHeader,
 				Order: new(100),
 				Hint: &action_kit_api.ActionHint{

@@ -171,7 +171,7 @@ func getStressCpuDescription() action_kit_api.ActionDescription {
 		Parameters: []action_kit_api.ActionParameter{
 			{
 				Name:         "cpuLoad",
-				Label:        "Host CPU Load",
+				Label:        "Host CPU load",
 				Description:  new("How much CPU should be consumed?"),
 				Type:         action_kit_api.ActionParameterTypePercentage,
 				DefaultValue: new("100"),
@@ -182,7 +182,7 @@ func getStressCpuDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "cores",
-				Label:        "Host Cores",
+				Label:        "Host cores",
 				Description:  new("How many CPU cores should be targeted during the stress attack?"),
 				Type:         action_kit_api.ActionParameterTypeStressngWorkers,
 				DefaultValue: new("0"),
@@ -191,7 +191,7 @@ func getStressCpuDescription() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "priority",
-				Label:        "Process Priority",
+				Label:        "Process priority",
 				Description:  new("What is the priority of the stress process?"),
 				Type:         action_kit_api.ActionParameterTypeString,
 				DefaultValue: new("Normal"),
@@ -203,7 +203,7 @@ func getStressCpuDescription() action_kit_api.ActionDescription {
 						Value: string(ProcessPriorities.Normal),
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "Above Normal",
+						Label: "Above normal",
 						Value: string(ProcessPriorities.AboveNormal),
 					},
 					action_kit_api.ExplicitParameterOption{
@@ -211,7 +211,7 @@ func getStressCpuDescription() action_kit_api.ActionDescription {
 						Value: string(ProcessPriorities.High),
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "Real Time",
+						Label: "Real time",
 						Value: string(ProcessPriorities.RealTime),
 					},
 				},

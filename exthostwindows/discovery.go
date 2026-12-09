@@ -50,10 +50,10 @@ func (d *hostDiscovery) DescribeTarget() discovery_kit_api.TargetDescription {
 		Icon:    new(targetIcon),
 
 		// Labels used in the UI
-		Label: discovery_kit_api.PluralLabel{One: "Windows Host", Other: "Windows Hosts"},
+		Label: discovery_kit_api.PluralLabel{One: "Windows host", Other: "Windows hosts"},
 
 		// Category for the targets to appear in
-		Category: new("basic"),
+		Category: new("Basic"),
 
 		// Specify attributes shown in table columns and to be used for sorting
 		Table: discovery_kit_api.Table{
@@ -113,20 +113,20 @@ func (d *hostDiscovery) DescribeAttributes() []discovery_kit_api.AttributeDescri
 		}, {
 			Attribute: hostOsFamilyAttribute,
 			Label: discovery_kit_api.PluralLabel{
-				One:   "OS Family",
-				Other: "OS Families",
+				One:   "OS family",
+				Other: "OS families",
 			},
 		}, {
 			Attribute: hostOsManufacturerAttribute,
 			Label: discovery_kit_api.PluralLabel{
-				One:   "OS Manufacturer",
-				Other: "OS Manufacturers",
+				One:   "OS manufacturer",
+				Other: "OS manufacturers",
 			},
 		}, {
 			Attribute: hostOsVersionAttribute,
 			Label: discovery_kit_api.PluralLabel{
-				One:   "OS Version",
-				Other: "OS Versions",
+				One:   "OS version",
+				Other: "OS versions",
 			},
 		},
 	}

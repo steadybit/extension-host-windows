@@ -29,7 +29,7 @@ func NewNetworkDelayContainerAction() action_kit_sdk.Action[NetworkActionState] 
 func getNetworkDelayDescription() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.network_delay", BaseActionID),
-		Label:       "Delay Outgoing Traffic",
+		Label:       "Delay outgoing traffic",
 		Description: "Inject latency into egress network traffic.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(delayIcon),
@@ -46,7 +46,7 @@ func getNetworkDelayDescription() action_kit_api.ActionDescription {
 			commonNetworkParameters,
 			action_kit_api.ActionParameter{
 				Name:         "networkDelay",
-				Label:        "Network Delay",
+				Label:        "Network delay",
 				Description:  new("How much should the traffic be delayed?"),
 				Type:         action_kit_api.ActionParameterTypeDuration,
 				DefaultValue: new("500ms"),
