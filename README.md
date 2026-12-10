@@ -124,7 +124,7 @@ Restart-Service SteadybitWindowsHostExtension
 
 #### What is the network driver doing?
 
-The network attacks "Block traffic", "Block DNS", "Delay outgoing traffic", "Drop outgoing traffic" and "Corrupt outgoing packages" are executed by `wdna.exe`, which loads the [WinDivert](https://github.com/steadybit/WinDivert) driver for the duration of the attack. Neither the process nor the driver are present while no attack is running.
+The network attacks "Block traffic", "Block DNS", "Delay outgoing traffic", "Drop outgoing traffic" and "Corrupt outgoing packets" are executed by `wdna.exe`, which loads the [WinDivert](https://github.com/steadybit/WinDivert) driver for the duration of the attack. Neither the process nor the driver are present while no attack is running.
 
 ```powershell
 # is an attack running? wdna.exe only lives for the duration of an attack
@@ -174,7 +174,7 @@ Get-NetAdapter | Format-Table Name, InterfaceDescription, ifIndex, Status
 
 #### Sparing traffic from a network attack
 
-"Block traffic", "Delay outgoing traffic", "Drop outgoing traffic" and "Corrupt outgoing packages" take excludes, which always win over the include restrictions:
+"Block traffic", "Delay outgoing traffic", "Drop outgoing traffic" and "Corrupt outgoing packets" take excludes, which always win over the include restrictions:
 
 - **Exclude IPs/CIDRs** and **Exclude hostnames** spare all traffic to/from these addresses, on every port.
 - **Exclude ports** spares the traffic to/from these ports or port ranges (e.g. `3389` or `8000-8100`), on every address. Use it e.g. to keep RDP (`3389`) or WinRM (`5985-5986`) sessions alive while all other traffic is affected.

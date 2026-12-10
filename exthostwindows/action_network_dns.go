@@ -46,7 +46,7 @@ func getNetworkBlockDnsDescription() action_kit_api.ActionDescription {
 			{
 				Name:         "dnsPort",
 				Label:        "DNS port",
-				Description:  new("dnsPort"),
+				Description:  new("Port number used for DNS queries (typically 53)."),
 				Type:         action_kit_api.ActionParameterTypeInteger,
 				DefaultValue: new("53"),
 				Required:     new(true),
