@@ -124,7 +124,7 @@ func stressCpu() stressOptsProvider {
 		priority := ProcessPriority(extutil.ToString(request.Config["priority"]))
 
 		if !priority.IsValid() {
-			return nil, extension_kit.ToError("Priority must be one of the following: 'Normal', 'AboveNormal', 'High', 'RealTime'", nil)
+			return nil, extension_kit.ToError("Priority must be one of the following: \"Normal\", \"AboveNormal\", \"High\", \"RealTime\"", nil)
 		}
 
 		return &CpuStressOpts{

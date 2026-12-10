@@ -167,7 +167,7 @@ func TestActionStressCpu_Prepare(t *testing.T) {
 				}),
 			},
 
-			wantedError: "Priority must be one of the following: 'Normal', 'AboveNormal', 'High', 'RealTime'",
+			wantedError: "Priority must be one of the following: \"Normal\", \"AboveNormal\", \"High\", \"RealTime\"",
 		},
 	}
 

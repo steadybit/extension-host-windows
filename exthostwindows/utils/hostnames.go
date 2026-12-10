@@ -55,13 +55,13 @@ func (h *HostnameResolver) Resolve(ctx context.Context, hostnames ...string) ([]
 	}
 
 	if len(invalid) > 0 {
-		return nil, fmt.Errorf("could not resolve hostnames: '%s'", strings.Join(invalid, "', '"))
+		return nil, fmt.Errorf("could not resolve hostnames: \"%s\"", strings.Join(invalid, "\", \""))
 	}
 
 	for _, hostnameInput := range toResolve {
 		output, err := hostnameInput.Resolve(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("could not resolve hostname '%s': %w", hostnameInput.Hostname, err)
+			return nil, fmt.Errorf("could not resolve hostname \"%s\": %w", hostnameInput.Hostname, err)
 		}
 
 		if len(output.IPAddresses) == 0 {
@@ -77,7 +77,7 @@ func (h *HostnameResolver) Resolve(ctx context.Context, hostnames ...string) ([]
 	}
 
 	if len(unresolved) > 0 {
-		return nil, fmt.Errorf("could not resolve hostnames: '%s'", strings.Join(unresolved, "', '"))
+		return nil, fmt.Errorf("could not resolve hostnames: \"%s\"", strings.Join(unresolved, "\", \""))
 	}
 
 	log.Trace().Interface("resolved", resolved).Strs("hostnames", hostnames).Msg("resolved resolved")

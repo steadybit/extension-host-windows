@@ -55,7 +55,7 @@ func TestStopProcesses_Graceful(t *testing.T) {
 
 	err := StopProcesses([]int{cmd.Process.Pid}, false)
 	require.ErrorContains(t, err, fmt.Sprintf("process %d (PING.EXE) did not close gracefully (taskkill: ", cmd.Process.Pid))
-	require.ErrorContains(t, err, "Disable 'graceful' to stop them forcibly.")
+	require.ErrorContains(t, err, "Disable \"Graceful\" to stop them forcibly.")
 
 	p, err := ps.FindProcess(cmd.Process.Pid)
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestStopProcesses_GracefulWithoutAccess(t *testing.T) {
 	// The System process can't be terminated, so a forced stop would not help either.
 	err := StopProcesses([]int{4}, false)
 	require.ErrorContains(t, err, "process 4")
-	require.NotContains(t, err.Error(), "Disable 'graceful'")
+	require.NotContains(t, err.Error(), "Disable \"Graceful\"")
 }
 
 func TestDecodeConsoleOutput(t *testing.T) {
