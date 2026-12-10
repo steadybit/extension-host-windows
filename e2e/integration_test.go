@@ -192,7 +192,7 @@ func testStopProcessGracefullyWithoutWindow(t *testing.T, l Environment, e Exten
 
 	err = action.Wait()
 	require.ErrorContains(t, err, "did not close gracefully")
-	require.ErrorContains(t, err, "Disable 'graceful' to stop them forcibly.")
+	require.ErrorContains(t, err, "Disable \"Graceful\" to stop them forcibly.")
 	assert.NotEmpty(t, l.FindProcessIds(ctx, "PING.EXE"), "ping must keep running")
 }
 

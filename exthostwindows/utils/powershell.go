@@ -22,11 +22,11 @@ func IsExecutableOperational(executableName string, args ...string) error {
 	cmd.Stderr = &outputBuffer
 	err := cmd.Run()
 	if err != nil {
-		return fmt.Errorf("failed to start '%s': %s \n'%s' is not installed or not present in %%PATH%%", executableName, err, executableName)
+		return fmt.Errorf("failed to start \"%s\": %s \n\"%s\" is not installed or not present in %%PATH%%", executableName, err, executableName)
 	}
 	success := cmd.ProcessState.Success()
 	if !success {
-		return fmt.Errorf("%s is not operational: '%s' in %v returned: %v", executableName, executableName, os.TempDir(), outputBuffer.Bytes())
+		return fmt.Errorf("%s is not operational: \"%s\" in %v returned: %v", executableName, executableName, os.TempDir(), outputBuffer.Bytes())
 	}
 
 	return nil

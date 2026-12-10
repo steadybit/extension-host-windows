@@ -270,7 +270,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			{
 				Name:         "mode",
 				Label:        "Mode",
-				Description:  new("Decide how to specify the amount to fill the disk:\n\noverall percentage of filled disk space in percent,\n\nMegabytes to write,\n\nMegabytes to leave free on disk"),
+				Description:  new("Specify how to calculate the amount of disk space to fill."),
 				Required:     new(true),
 				Order:        new(2),
 				DefaultValue: new("PERCENTAGE"),
@@ -311,7 +311,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			{
 				Name:         "method",
 				Label:        "Method used to fill disk",
-				Description:  new("Should the disk filled at once or over time?"),
+				Description:  new("Should the disk be filled at once or over time?"),
 				Required:     new(true),
 				Order:        new(5),
 				DefaultValue: new("AT_ONCE"),
@@ -330,8 +330,10 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 				}),
 			},
 			{
+				// Deliberately "Over time" and not the full option label "Over time (dd)":
+				// the tool name adds nothing here and only makes the label longer.
 				Name:         "blocksize",
-				Label:        "Block size (in MBytes) of the file to write for method `Over time (dd)`",
+				Label:        "Block size in MB (only for method \"Over time\")",
 				Description:  new("Define the block size for writing the file with the dd command. If the block size is larger than the fill value, the fill value will be used as block size."),
 				Type:         action_kit_api.Integer,
 				DefaultValue: new("5"),

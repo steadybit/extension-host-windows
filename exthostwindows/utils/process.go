@@ -45,7 +45,7 @@ func StopProcesses(pids []int, force bool) error {
 type forcibleStopError struct{ error }
 
 const gracefulStopHint = "A graceful stop asks a process to close through its window, so it does not work for processes " +
-	"without one, such as Windows services and IIS. Disable 'graceful' to stop them forcibly."
+	"without one, such as Windows services and IIS. Disable \"Graceful\" to stop them forcibly."
 
 func stopProcessWindows(pid int, force bool) error {
 	if force {
