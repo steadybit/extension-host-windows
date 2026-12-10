@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- fix: grammar of the fill disk mode description ("Should the disk be filled at once or over time?")
+- fix: grammar of the fill disk method description ("Should the disk be filled at once or over time?")
 - fix: texts quote values and labels with double quotes instead of single quotes
 - fix: the fill disk block size label is shorter and no longer shows backticks: Block size in MB (only for method "Over time")
 - fix: shorter description of the fill disk mode, like the Linux host
