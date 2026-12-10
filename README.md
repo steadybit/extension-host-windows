@@ -49,7 +49,7 @@ By default, Windows does not load test-signed kernel-mode drivers. To allow this
 
 ## Extension registration
 
-Make sure that the extension is registered with the Steadybit agent. Please refer to
+Make sure that the extension is registered with the Steadybit agent. See
 the [documentation](https://docs.steadybit.com/install-and-configure/install-agent/extension-registration) for more
 information about extension registration and how to verify.
 
@@ -86,7 +86,7 @@ In case of problems, the extension logs are always a good starting point for inv
 
 ### Extension can not be reached
 
-Please check if the Windows service `SteadybitWindowsHostExtension` is started correctly and (re-)start it.
+Check if the Windows service `SteadybitWindowsHostExtension` is started correctly and (re-)start it.
 
 ### Cheatsheet
 
