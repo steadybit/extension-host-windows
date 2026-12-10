@@ -270,7 +270,7 @@ func getFillDiskDescription() action_kit_api.ActionDescription {
 			{
 				Name:         "mode",
 				Label:        "Mode",
-				Description:  new("Decide how to specify the amount to fill the disk:\n\noverall percentage of filled disk space in percent,\n\nMegabytes to write,\n\nMegabytes to leave free on disk"),
+				Description:  new("Specify how to calculate the amount of disk space to fill."),
 				Required:     new(true),
 				Order:        new(2),
 				DefaultValue: new("PERCENTAGE"),

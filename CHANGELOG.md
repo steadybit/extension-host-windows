@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: shorter description of the fill disk mode, like the Linux host
 - fix: "Trigger shutdown host" is now "Trigger host shutdown"
 - fix: "Corrupt outgoing packets" and its "Packet corruption" parameter said "packages"; the DNS port parameter of "Block DNS" has a description
 - fix: sentence case for all user-visible labels, following the [wording guide](https://github.com/steadybit/extension-kit/blob/main/docs/wording.md)
