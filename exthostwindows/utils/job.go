@@ -54,7 +54,7 @@ type attackJob struct {
 }
 
 // attackExit is closed once the watched process of an attack has ended, err is its failure, if any. taken is set once
-// AttackFailure reported it.
+// AttackFailure reported it. A job watches one process.
 type attackExit struct {
 	done  chan struct{}
 	err   error
@@ -262,6 +262,10 @@ func startAttackProcess(executionId uuid.UUID, cmd *exec.Cmd, watch bool) (*atta
 	if err != nil {
 		return nil, err
 	}
+	if watch && job.exit != nil {
+		job.mu.Unlock()
+		return nil, errors.New("the attack already has a watched process")
+	}
 	err = job.Start(cmd)
 	var exit *attackExit
 	if err == nil && watch {
@@ -281,6 +285,15 @@ func startAttackProcess(executionId uuid.UUID, cmd *exec.Cmd, watch bool) (*atta
 // end. It is nil if the process did not fail, has not ended in time, or the failure was taken before. A process that
 // has not ended keeps its failure for a later call.
 func AttackFailure(executionId uuid.UUID, wait time.Duration) error {
+	return attackFailure(executionId, wait, true)
+}
+
+// PendingAttackFailure is AttackFailure without taking the failure, so a later call still gets it.
+func PendingAttackFailure(executionId uuid.UUID, wait time.Duration) error {
+	return attackFailure(executionId, wait, false)
+}
+
+func attackFailure(executionId uuid.UUID, wait time.Duration, take bool) error {
 	job, _ := lockAttackJob(executionId, false)
 	if job == nil {
 		return nil
@@ -298,10 +311,14 @@ func AttackFailure(executionId uuid.UUID, wait time.Duration) error {
 	}
 	select {
 	case <-exit.done:
-		if exit.taken.CompareAndSwap(false, true) {
-			return exit.err
+		if take {
+			if !exit.taken.CompareAndSwap(false, true) {
+				return nil
+			}
+		} else if exit.taken.Load() {
+			return nil
 		}
-		return nil
+		return exit.err
 	default:
 		return nil
 	}

@@ -5,8 +5,10 @@ package exthostwindows
 
 import (
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/steadybit/extension-host-windows/exthostwindows/utils"
@@ -22,8 +24,6 @@ func TestStopAttackReportsAFailedToolInTheResult(t *testing.T) {
 		running, err := utils.AttackProcessesRunning(executionId)
 		return err == nil && !running
 	}, 10*time.Second, 50*time.Millisecond)
-	// The process has left the job; give cmd.Wait the moment to return.
-	time.Sleep(time.Second)
 
 	result, err := stopAttack(executionId, "Canceled")
 
@@ -43,4 +43,32 @@ func TestStopAttackOfARunningToolIsNoFailure(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Nil(t, result.Error)
+}
+
+func TestStopAttackDoesNotRepeatAFailureReportedByStatus(t *testing.T) {
+	executionId := uuid.New()
+	require.NoError(t, runAttackProcess(executionId, exec.Command("cmd", "/c", "exit", "3")))
+	t.Cleanup(func() { _ = utils.StopAttackProcesses(executionId, 0) })
+	require.Eventually(t, func() bool {
+		running, err := utils.AttackProcessesRunning(executionId)
+		return err == nil && !running
+	}, 10*time.Second, 50*time.Millisecond)
+
+	status, err := attackStatus(executionId, "Completed")
+	require.Error(t, err)
+	assert.True(t, status.Completed)
+
+	result, err := stopAttack(executionId, "Canceled")
+	require.NoError(t, err)
+	assert.Nil(t, result.Error)
+}
+
+func TestOutputTailCutsAtACharacterStart(t *testing.T) {
+	assert.Equal(t, "short", outputTail("short"))
+
+	// 502 bytes: the cut at byte 2 falls inside the first "ä".
+	out := "x" + strings.Repeat("ä", attackOutputTail/2) + "y"
+	tail := outputTail(out)
+	assert.True(t, utf8.ValidString(tail))
+	assert.Equal(t, "..."+strings.Repeat("ä", attackOutputTail/2-1)+"y", tail)
 }

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -33,12 +34,20 @@ func runAttackProcess(executionId uuid.UUID, cmd *exec.Cmd) error {
 		if err == nil {
 			return nil
 		}
-		out := output.String()
-		if len(out) > attackOutputTail {
-			out = "..." + out[len(out)-attackOutputTail:]
-		}
-		return extension_kit.ToError(fmt.Sprintf("%s failed before the attack ended", filepath.Base(cmd.Path)), fmt.Errorf("%w, output: %s", err, out))
+		return extension_kit.ToError(fmt.Sprintf("%s failed before the attack ended", filepath.Base(cmd.Path)), fmt.Errorf("%w, output: %s", err, outputTail(output.String())))
 	})
+}
+
+// outputTail is the end of out, at most attackOutputTail bytes, cut at the start of a character.
+func outputTail(out string) string {
+	if len(out) <= attackOutputTail {
+		return out
+	}
+	cut := len(out) - attackOutputTail
+	for cut < len(out) && !utf8.RuneStart(out[cut]) {
+		cut++
+	}
+	return "..." + out[cut:]
 }
 
 // attackStatus reports the attack as completed once all processes it started have exited.
@@ -57,19 +66,26 @@ func attackStatus(executionId uuid.UUID, completedMessage string) (*action_kit_a
 }
 
 func stopAttack(executionId uuid.UUID, stoppedMessage string) (*action_kit_api.StopResult, error) {
-	// Taken before stopping: terminating the processes makes them end with an error, too.
-	failure := utils.AttackFailure(executionId, 0)
+	// Only a process that ended before the stop can have failed: terminating it makes it end with an error, too. The
+	// failure is not taken, so a retried stop still finds it; once the stop succeeded, the attack is gone.
+	var failure *extension_kit.ExtensionError
+	if running, err := utils.AttackProcessesRunning(executionId); err == nil && !running {
+		failure = extension_kit.AsExtensionError(utils.PendingAttackFailure(executionId, 2*time.Second), "Failed to stop action.")
+	}
 	if err := utils.StopAttackProcesses(executionId, 0); err != nil {
 		if failure != nil {
-			return nil, fmt.Errorf("%w; the attack had already failed: %s", err, failure.Error())
+			detail := ""
+			if failure.Detail != nil {
+				detail = *failure.Detail + "; "
+			}
+			return nil, extension_kit.ToError(failure.Title, fmt.Errorf("%sstopping the attack also failed: %w", detail, err))
 		}
 		return nil, err
 	}
 	if failure != nil {
-		// In the result, not as an error: the agent retries a stop that answers with an error, and the failure is
-		// taken once. A result is remembered and answers the retry.
-		e := extension_kit.AsExtensionError(failure, "Failed to stop action.")
-		return &action_kit_api.StopResult{Error: &action_kit_api.ActionKitError{Title: e.Title, Detail: e.Detail}}, nil
+		// In the result, not as an error: the agent retries a stop that answers with an error. A result is remembered
+		// and answers the retry.
+		return &action_kit_api.StopResult{Error: &action_kit_api.ActionKitError{Title: failure.Title, Detail: failure.Detail}}, nil
 	}
 	return &action_kit_api.StopResult{Messages: infoMessage(stoppedMessage)}, nil
 }

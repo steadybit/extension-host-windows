@@ -74,3 +74,21 @@ func TestAttackFailureKeepsTheFailureOfARunningProcess(t *testing.T) {
 	assert.NoError(t, AttackFailure(executionId, 0))
 	assert.EqualError(t, AttackFailure(executionId, 10*time.Second), "tool failed")
 }
+
+func TestPendingAttackFailureDoesNotTakeTheFailure(t *testing.T) {
+	executionId := uuid.New()
+	startWatched(t, executionId, "3")
+
+	assert.EqualError(t, PendingAttackFailure(executionId, 10*time.Second), "tool failed")
+	assert.EqualError(t, PendingAttackFailure(executionId, 0), "tool failed")
+	assert.EqualError(t, AttackFailure(executionId, 0), "tool failed")
+	assert.NoError(t, PendingAttackFailure(executionId, 0))
+}
+
+func TestASecondWatchedProcessIsRefused(t *testing.T) {
+	executionId := uuid.New()
+	startWatched(t, executionId, "0")
+
+	err := StartWatchedAttackProcess(executionId, exec.Command("cmd", "/c", "exit", "0"), func(error) error { return nil })
+	assert.Error(t, err)
+}
