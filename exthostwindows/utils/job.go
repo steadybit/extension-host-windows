@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -53,27 +52,11 @@ type attackJob struct {
 	exit *attackExit
 }
 
-// attackExit is closed once the watched process of an attack has ended, err is its failure, if any. taken is set once
-// AttackFailure reported it, stopped once a stop of the attack began while the process was still running. A job
-// watches one process.
+// attackExit is closed once the watched process of an attack has ended, err is its failure, if any. A job watches one
+// process.
 type attackExit struct {
-	done    chan struct{}
-	err     error
-	taken   atomic.Bool
-	stopped atomic.Bool
-}
-
-// markStopped records that the watched process, if it is still running, is ended by a stop: terminating it makes it
-// end with an error, which is no failure of the process.
-func (j *attackJob) markStopped() {
-	if j.exit == nil {
-		return
-	}
-	select {
-	case <-j.exit.done:
-	default:
-		j.exit.stopped.Store(true)
-	}
+	done chan struct{}
+	err  error
 }
 
 func newAttackJob() (*attackJob, error) {
@@ -296,19 +279,9 @@ func startAttackProcess(executionId uuid.UUID, cmd *exec.Cmd, watch bool) (*atta
 	return exit, nil
 }
 
-// AttackFailure takes the failure of the process started with StartWatchedAttackProcess, waiting up to wait for it to
-// end. It is nil if the process did not fail, has not ended in time, or the failure was taken before. A process that
-// has not ended keeps its failure for a later call.
+// AttackFailure is the failure of the process started with StartWatchedAttackProcess, waiting up to wait for it to
+// end. It is nil if the process did not fail or has not ended in time.
 func AttackFailure(executionId uuid.UUID, wait time.Duration) error {
-	return attackFailure(executionId, wait, true)
-}
-
-// PendingAttackFailure is AttackFailure without taking the failure, so a later call still gets it.
-func PendingAttackFailure(executionId uuid.UUID, wait time.Duration) error {
-	return attackFailure(executionId, wait, false)
-}
-
-func attackFailure(executionId uuid.UUID, wait time.Duration, take bool) error {
 	job, _ := lockAttackJob(executionId, false)
 	if job == nil {
 		return nil
@@ -318,26 +291,16 @@ func attackFailure(executionId uuid.UUID, wait time.Duration, take bool) error {
 	if exit == nil {
 		return nil
 	}
-	if wait > 0 {
-		select {
-		case <-exit.done:
-		case <-time.After(wait):
-		}
+	// Checked first: with both ready, select would pick at random.
+	select {
+	case <-exit.done:
+		return exit.err
+	default:
 	}
 	select {
 	case <-exit.done:
-		if exit.stopped.Load() {
-			return nil
-		}
-		if take {
-			if !exit.taken.CompareAndSwap(false, true) {
-				return nil
-			}
-		} else if exit.taken.Load() {
-			return nil
-		}
 		return exit.err
-	default:
+	case <-time.After(wait):
 		return nil
 	}
 }
@@ -363,8 +326,6 @@ func StopAttackProcesses(executionId uuid.UUID, grace time.Duration) error {
 		return nil
 	}
 	defer job.mu.Unlock()
-	// Before terminating: a stop that fails afterwards keeps the job, and its retry must not report the termination.
-	job.markStopped()
 	if err := job.Stop(grace); err != nil {
 		return err
 	}
