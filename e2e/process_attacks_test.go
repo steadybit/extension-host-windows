@@ -68,31 +68,59 @@ func testStressIo(t *testing.T, l Environment, e Extension) {
 	require.NoError(t, f.Truncate(64<<20))
 	require.NoError(t, f.Close())
 
-	config := map[string]any{
-		"stressLayer":        "File System",
-		"stressLayerInput":   file,
-		"threadCount":        1,
-		"duration":           60000,
-		"disableSwHwCaching": false,
+	config := func(duration int) map[string]any {
+		return map[string]any{
+			"stressLayer":        "File System",
+			"stressLayerInput":   file,
+			"threadCount":        1,
+			"duration":           duration,
+			"disableSwHwCaching": false,
+		}
 	}
-	action, err := e.RunAction(exthostwindows.BaseActionID+".stress-io", l.BuildTarget(t.Context()), config, nil)
-	require.NoError(t, err)
-	defer func() { _ = action.Cancel() }()
-	awaitProcesses(t, l, "diskspd", 1)
 
-	require.NoError(t, action.Cancel())
-	assert.Empty(t, l.FindProcessIds(t.Context(), "diskspd"))
+	t.Run("stopping the attack ends diskspd", func(t *testing.T) {
+		action, err := e.RunAction(exthostwindows.BaseActionID+".stress-io", l.BuildTarget(t.Context()), config(60000), nil)
+		require.NoError(t, err)
+		defer func() { _ = action.Cancel() }()
+		awaitProcesses(t, l, "diskspd", 1)
+
+		require.NoError(t, action.Cancel())
+		assert.Empty(t, l.FindProcessIds(t.Context(), "diskspd"))
+	})
+
+	t.Run("the attack ends after its duration", func(t *testing.T) {
+		action, err := e.RunAction(exthostwindows.BaseActionID+".stress-io", l.BuildTarget(t.Context()), config(3000), nil)
+		require.NoError(t, err)
+		awaitProcesses(t, l, "diskspd", 1)
+
+		require.NoError(t, action.Wait(), "diskspd ending after its duration is no failure")
+		assert.Empty(t, l.FindProcessIds(t.Context(), "diskspd"))
+	})
 }
 
 func testFillMem(t *testing.T, l Environment, e Extension) {
-	config := map[string]any{"duration": 60000, "mode": "absolute", "size": 100, "unit": "MiB"}
-	action, err := e.RunAction(exthostwindows.BaseActionID+".fill_mem", l.BuildTarget(t.Context()), config, nil)
-	require.NoError(t, err)
-	defer func() { _ = action.Cancel() }()
-	require.Eventually(t, func() bool { return len(l.FindProcessIds(t.Context(), "memfill")) > 0 }, 20*time.Second, 100*time.Millisecond)
+	config := func(duration int) map[string]any {
+		return map[string]any{"duration": duration, "mode": "absolute", "size": 100, "unit": "MiB"}
+	}
 
-	require.NoError(t, action.Cancel())
-	assert.Empty(t, l.FindProcessIds(t.Context(), "memfill"), "memfill and the workers it starts must end")
+	t.Run("stopping the attack ends memfill", func(t *testing.T) {
+		action, err := e.RunAction(exthostwindows.BaseActionID+".fill_mem", l.BuildTarget(t.Context()), config(60000), nil)
+		require.NoError(t, err)
+		defer func() { _ = action.Cancel() }()
+		require.Eventually(t, func() bool { return len(l.FindProcessIds(t.Context(), "memfill")) > 0 }, 20*time.Second, 100*time.Millisecond)
+
+		require.NoError(t, action.Cancel())
+		assert.Empty(t, l.FindProcessIds(t.Context(), "memfill"), "memfill and the workers it starts must end")
+	})
+
+	t.Run("the attack ends after its duration", func(t *testing.T) {
+		action, err := e.RunAction(exthostwindows.BaseActionID+".fill_mem", l.BuildTarget(t.Context()), config(3000), nil)
+		require.NoError(t, err)
+		require.Eventually(t, func() bool { return len(l.FindProcessIds(t.Context(), "memfill")) > 0 }, 20*time.Second, 100*time.Millisecond)
+
+		require.NoError(t, action.Wait(), "memfill ending after its duration is no failure")
+		assert.Empty(t, l.FindProcessIds(t.Context(), "memfill"), "memfill and the workers it starts must end")
+	})
 }
 
 func testFillDisk(t *testing.T, l Environment, e Extension) {

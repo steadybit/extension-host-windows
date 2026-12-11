@@ -48,6 +48,15 @@ type attackJob struct {
 	mu     sync.Mutex
 	closed bool
 	handle windows.Handle
+	// exit is how the process started with StartWatchedAttackProcess ended.
+	exit *attackExit
+}
+
+// attackExit is closed once the watched process of an attack has ended, err is its failure, if any. A job watches one
+// process.
+type attackExit struct {
+	done chan struct{}
+	err  error
 }
 
 func newAttackJob() (*attackJob, error) {
@@ -226,19 +235,74 @@ func lockAttackJob(executionId uuid.UUID, create bool) (*attackJob, error) {
 	}
 }
 
+// StartAttackProcess starts cmd in the job of the attack; the caller waits for it.
 func StartAttackProcess(executionId uuid.UUID, cmd *exec.Cmd) error {
-	job, err := lockAttackJob(executionId, true)
+	_, err := startAttackProcess(executionId, cmd, false)
+	return err
+}
+
+// StartWatchedAttackProcess starts cmd in the job of the attack and waits for it. Once it ended, failure turns the
+// result of cmd.Wait into the failure AttackFailure reports, nil if there is none.
+func StartWatchedAttackProcess(executionId uuid.UUID, cmd *exec.Cmd, failure func(waitErr error) error) error {
+	exit, err := startAttackProcess(executionId, cmd, true)
 	if err != nil {
 		return err
 	}
+	go func() {
+		exit.err = failure(cmd.Wait())
+		close(exit.done)
+	}()
+	return nil
+}
+
+func startAttackProcess(executionId uuid.UUID, cmd *exec.Cmd, watch bool) (*attackExit, error) {
+	job, err := lockAttackJob(executionId, true)
+	if err != nil {
+		return nil, err
+	}
+	if watch && job.exit != nil {
+		job.mu.Unlock()
+		return nil, errors.New("the attack already has a watched process")
+	}
 	err = job.Start(cmd)
+	var exit *attackExit
+	if err == nil && watch {
+		exit = &attackExit{done: make(chan struct{})}
+		job.exit = exit
+	}
 	job.mu.Unlock()
 	if err != nil {
 		// The platform need not call stop after a failed start, e.g. dd failing after devzero started.
 		_ = StopAttackProcesses(executionId, 0)
-		return err
+		return nil, err
 	}
-	return nil
+	return exit, nil
+}
+
+// AttackFailure is the failure of the process started with StartWatchedAttackProcess, waiting up to wait for it to
+// end. It is nil if the process did not fail or has not ended in time.
+func AttackFailure(executionId uuid.UUID, wait time.Duration) error {
+	job, _ := lockAttackJob(executionId, false)
+	if job == nil {
+		return nil
+	}
+	exit := job.exit
+	job.mu.Unlock()
+	if exit == nil {
+		return nil
+	}
+	// Checked first: with both ready, select would pick at random.
+	select {
+	case <-exit.done:
+		return exit.err
+	default:
+	}
+	select {
+	case <-exit.done:
+		return exit.err
+	case <-time.After(wait):
+		return nil
+	}
 }
 
 func AttackProcessesRunning(executionId uuid.UUID) (bool, error) {
