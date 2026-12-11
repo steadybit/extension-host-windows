@@ -54,11 +54,26 @@ type attackJob struct {
 }
 
 // attackExit is closed once the watched process of an attack has ended, err is its failure, if any. taken is set once
-// AttackFailure reported it. A job watches one process.
+// AttackFailure reported it, stopped once a stop of the attack began while the process was still running. A job
+// watches one process.
 type attackExit struct {
-	done  chan struct{}
-	err   error
-	taken atomic.Bool
+	done    chan struct{}
+	err     error
+	taken   atomic.Bool
+	stopped atomic.Bool
+}
+
+// markStopped records that the watched process, if it is still running, is ended by a stop: terminating it makes it
+// end with an error, which is no failure of the process.
+func (j *attackJob) markStopped() {
+	if j.exit == nil {
+		return
+	}
+	select {
+	case <-j.exit.done:
+	default:
+		j.exit.stopped.Store(true)
+	}
 }
 
 func newAttackJob() (*attackJob, error) {
@@ -311,6 +326,9 @@ func attackFailure(executionId uuid.UUID, wait time.Duration, take bool) error {
 	}
 	select {
 	case <-exit.done:
+		if exit.stopped.Load() {
+			return nil
+		}
 		if take {
 			if !exit.taken.CompareAndSwap(false, true) {
 				return nil
@@ -345,6 +363,8 @@ func StopAttackProcesses(executionId uuid.UUID, grace time.Duration) error {
 		return nil
 	}
 	defer job.mu.Unlock()
+	// Before terminating: a stop that fails afterwards keeps the job, and its retry must not report the termination.
+	job.markStopped()
 	if err := job.Stop(grace); err != nil {
 		return err
 	}

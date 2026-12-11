@@ -92,3 +92,25 @@ func TestASecondWatchedProcessIsRefused(t *testing.T) {
 	err := StartWatchedAttackProcess(executionId, exec.Command("cmd", "/c", "exit", "0"), func(error) error { return nil })
 	assert.Error(t, err)
 }
+
+func TestAttackFailureIsNilForAProcessEndedByAStop(t *testing.T) {
+	executionId := uuid.New()
+	cmd := exec.Command("ping", "-n", "30", "127.0.0.1")
+	require.NoError(t, StartWatchedAttackProcess(executionId, cmd, func(waitErr error) error {
+		if waitErr != nil {
+			return errors.New("tool failed")
+		}
+		return nil
+	}))
+	t.Cleanup(func() { _ = StopAttackProcesses(executionId, 0) })
+
+	// Terminated like StopAttackProcesses does, but the job stays registered, as after a stop that failed.
+	job, err := lockAttackJob(executionId, false)
+	require.NoError(t, err)
+	job.markStopped()
+	require.NoError(t, job.Stop(0))
+	job.mu.Unlock()
+
+	assert.NoError(t, PendingAttackFailure(executionId, 10*time.Second))
+	assert.NoError(t, AttackFailure(executionId, 0))
+}
