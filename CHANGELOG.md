@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7.2
 
 - fix: "Stress CPU", "Stress IO" and "Fill memory" fail when their tool exits with an error before the attack ends, naming the tool, its exit error and the end of its output, instead of ending as if the attack had succeeded
 - fix: the "Stress CPU" errors say "1% to 100%" instead of "1%% to 100%%" and list the accepted priority value "AboveNormal" instead of "Above Normal"
@@ -12,6 +12,23 @@
 - fix: "Trigger shutdown host" is now "Trigger host shutdown"
 - fix: "Corrupt outgoing packets" and its "Packet corruption" parameter said "packages"; the DNS port parameter of "Block DNS" has a description
 - fix: sentence case for all user-visible labels, following the [wording guide](https://github.com/steadybit/extension-kit/blob/main/docs/wording.md)
+
+### Dependency updates
+
+- github.com/cenkalti/backoff/v7 v7.0.3 (added)
+- github.com/getkin/kin-openapi v0.153.0 → v0.154.0
+- github.com/grpc-ecosystem/grpc-gateway/v2 v2.31.0 → v2.34.0
+- github.com/steadybit/action-kit/go/action_kit_commons v1.16.1 → v1.16.5
+- github.com/steadybit/action-kit/go/action_kit_sdk v1.4.3 → v1.4.4
+- github.com/steadybit/discovery-kit/go/discovery_kit_sdk v1.6.0 → v1.6.1
+- github.com/steadybit/extension-kit v1.13.2 → v1.13.4
+- go.opentelemetry.io/auto/sdk v1.2.1 → v1.2.2
+- go.opentelemetry.io/otel/* v1.47.0 → v1.48.0 (7 modules)
+- go.yaml.in/yaml/v3 v3.0.5 → v3.0.6
+- golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba → v0.0.0-20261113113407-e3970619a1a4
+- golang.org/x/net v0.62.0 → v0.63.0
+- google.golang.org/genproto/* v0.0.0-20260928230214-8a89bd6388cc → v0.0.0-20261202194610-22e8acf14972 (2 modules)
+- google.golang.org/grpc v1.84.0 → v1.85.0
 
 ## v0.7.1
 
