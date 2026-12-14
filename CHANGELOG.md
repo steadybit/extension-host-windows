@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: "Stress CPU", "Stress IO" and "Fill memory" fail when their tool exits with an error before the attack ends, naming the tool, its exit error and the end of its output, instead of ending as if the attack had succeeded
+- fix: the "Stress CPU" errors say "1% to 100%" instead of "1%% to 100%%" and list the accepted priority value "AboveNormal" instead of "Above Normal"
 - fix: the fill memory "Mode" description names its options "Fill and meet specified usage" and "Fill the specified amount" in double quotes
 - fix: grammar of the fill disk method description ("Should the disk be filled at once or over time?")
 - fix: texts quote values and labels with double quotes instead of single quotes
@@ -22,7 +24,6 @@
 - chore(deps): bump extension-kit to v1.13.1 and discovery-kit SDK to v1.5.1
 - chore(deps): update action_kit_sdk to v1.4.3 and discovery_kit_sdk to v1.5.2
 - chore(deps): update discovery_kit_sdk to v1.5.3
-- chore: test that every action parameter label and description fits the 255 characters the platform shows
 - feat: exclude ports, network interface help and troubleshooting cheatsheet (#244)
 - feat: new `Exclude Ports` (`excludePort`) parameter on the WinDivert-based network attacks (delay, blackhole, package loss, package corruption) — spare tcp/udp traffic to/from the given ports or port ranges (e.g. `3389` or `8000-8100`) on every address. Excludes always take precedence over the include restrictions.
 - fix: keep parameter tooltips within the 255 characters the platform shows (#257)
