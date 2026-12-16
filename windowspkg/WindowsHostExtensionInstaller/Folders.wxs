@@ -12,5 +12,11 @@
 				</Directory>
 			</Directory>
     </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAFOLDER" Name="!(bind.Property.Manufacturer)">
+        <!-- config.DataDirectory in the extension -->
+        <Directory Id="EXTENSIONDATAFOLDER" Name="!(bind.Property.ProductName)"/>
+      </Directory>
+    </StandardDirectory>
   </Fragment>
 </Wix>

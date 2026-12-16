@@ -45,7 +45,6 @@
            so Windows Installer counted both products as users of one component, and uninstalling the extension next to
            the agent left its service behind. -->
       <Component Guid="dcb2e21b-d83a-4ff8-a826-b61a44f9097d">
-				<Environment Id="ExtensionPort" Name="STEADYBIT_EXTENSION_PORT" Value="8085" Permanent="yes" Action="create" System="yes"/>
         <File Source="./Artifacts/extension-host-windows.exe" KeyPath="yes"/>
 				<ServiceInstall Id="ServiceInstall" Type="ownProcess" Name="SteadybitWindowsHostExtension" DisplayName="!(bind.Property.ProductName)" Start="auto" Vital="yes" ErrorControl="normal">
 					<!-- Restarts the extension after a crash. A fatal error at startup stops the service cleanly, so it is not restarted over and over. -->
@@ -54,6 +53,21 @@
 				<ServiceControl Id="StartService" Name="SteadybitWindowsHostExtension" Start="install" Stop="both" Remove="uninstall" Wait="yes"/>
       </Component>
     </ComponentGroup>
+		<ComponentGroup Id="DATA" Directory="EXTENSIONDATAFOLDER">
+			<!-- config.env configures a service running as SYSTEM, so only SYSTEM and administrators may write here. SDDL
+			     instead of <Permission User="..."> because account names are localized, while the SY/BA aliases are not. -->
+			<Component Id="DataFolder" Guid="16aa101e-5f6e-4b37-bf78-b51d7aae35e7">
+				<CreateFolder>
+					<PermissionEx Sddl="O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"/>
+				</CreateFolder>
+				<!-- Up to 0.7.2 the extension logged into the parent folder, which it shares with the agent. -->
+				<RemoveFile Id="RemoveLegacyLogs" Directory="DATAFOLDER" Name="extension-host-windows*.log" On="install"/>
+			</Component>
+			<!-- A template the administrator edits: installed only if there is no config.env yet, and kept on uninstall. -->
+			<Component Guid="eb6cbe94-926d-4021-9eb6-8f00469f1230" NeverOverwrite="yes" Permanent="yes">
+				<File Id="ConfigFile" Source="config.env" KeyPath="yes"/>
+			</Component>
+		</ComponentGroup>
 		<ComponentGroup Id="LICENSES" Directory="LICENSESFOLDER">
 			<Component Guid="008f98bc-24ac-472f-8db5-1cb7075a500a">
 				<File Source="./Artifacts/THIRD-PARTY-LICENSES.csv" KeyPath="yes"/>
