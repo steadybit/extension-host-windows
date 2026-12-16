@@ -27,6 +27,8 @@ import (
 )
 
 func main() {
+	// Before anything reads the environment, such as the log level below.
+	configSettings, configErr := config.LoadConfigFile(config.ConfigFile)
 	extlogging.InitZeroLog()
 
 	// Export OpenTelemetry traces when an OTLP endpoint is configured, so an
@@ -53,6 +55,14 @@ func main() {
 			log.Warn().Err(err).Msg("OpenTelemetry shutdown failed")
 		}
 	})
+
+	if configErr != nil {
+		// In the message, as the event log shows only the message.
+		log.Fatal().Msgf("Failed to load the configuration file: %v", configErr)
+	}
+	if len(configSettings) > 0 {
+		log.Info().Strs("settings", configSettings).Msgf("Loaded %s", config.ConfigFile)
+	}
 
 	// Attacks are stopped through their job objects only, so without it their processes would outlive the extension.
 	// After the service handler, so a failure stops the service instead of triggering the restart after a crash.
