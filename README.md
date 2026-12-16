@@ -35,7 +35,7 @@ STEADYBIT_LOG_LEVEL=debug
 
 - Values in the file take precedence over system environment variables of the same name. System environment variables still apply where the file doesn't set the variable.
 - Upgrades and uninstalls keep the file.
-- Only administrators and SYSTEM can access the folder. The extension runs as SYSTEM, so it refuses to start if `config.env` is owned by, or can be changed by, anyone else, or is a link. The Windows application event log then names the reason.
+- Only administrators and SYSTEM can access the folder. The extension runs as SYSTEM, so it refuses to start if `config.env` is owned by, or can be changed by, anyone else, or is a link. The Windows application event log then names the reason (see [Installation fails with error 1920](#installation-fails-with-error-1920)).
 
 ## Installation
 
@@ -99,6 +99,22 @@ In case of problems, the extension logs are always a good starting point for inv
 ### Extension can not be reached
 
 Check if the Windows service `SteadybitWindowsHostExtension` is started correctly and (re-)start it.
+
+### Installation fails with error 1920
+
+Error 1920 ("Service 'Steadybit Windows Host Extension' (SteadybitWindowsHostExtension) failed to start") means the extension stopped right after the installer started it. The installer retries the start for about four minutes before it gives up and rolls back. The message asks you to check your privileges, but the actual reason is in the Windows application event log:
+
+```powershell
+Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "SteadybitExtensionHostWindows" } -MaxEvents 5 | Format-List TimeCreated, Message
+```
+
+A common reason is a `config.env` the extension refuses, e.g. `Failed to load the configuration file: ...\config.env is owned by ...`. The installer keeps an existing `config.env`, and the extension runs as SYSTEM, so it only accepts the file if no one but SYSTEM and administrators owns it or can change it, and if it is not a link. A file owned by another user may have been put there by someone who wanted to change the extension's settings before it was installed. Check its content, then delete it, or give it to the Administrators group and reset its permissions to those of the folder, and run the installer again:
+
+```powershell
+$configFile = "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\config.env"
+icacls $configFile /setowner "*S-1-5-32-544"
+icacls $configFile /reset
+```
 
 ### Cheatsheet
 
