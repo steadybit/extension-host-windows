@@ -28,7 +28,12 @@ import (
 
 func main() {
 	// Before anything reads the environment, such as the log level below.
-	configSettings, configErr := config.LoadConfigFile(config.ConfigFile)
+	dataDirectoryErr := config.PrepareDataDirectory()
+	var configSettings []string
+	configErr := dataDirectoryErr
+	if dataDirectoryErr == nil {
+		configSettings, configErr = config.LoadConfigFile(config.ConfigFile)
+	}
 	extlogging.InitZeroLog()
 
 	// Export OpenTelemetry traces when an OTLP endpoint is configured, so an
@@ -42,7 +47,7 @@ func main() {
 	extensionRegistry := exthostwindows.NewExtensionRegistry("Extension Host Windows", 0, []string{"ACTION", "DISCOVERY"})
 
 	// Register Windows Service early during startup to log messages as Windows application events
-	isService := exthostwindows.ActivateWindowsServiceHandler(func() {
+	isService := exthostwindows.ActivateWindowsServiceHandler(dataDirectoryErr == nil, func() {
 		action_kit_sdk.StopAllActiveActions("Windows service stopped")
 		err := extensionRegistry.RemoveLocalDiscovery()
 		if err != nil {

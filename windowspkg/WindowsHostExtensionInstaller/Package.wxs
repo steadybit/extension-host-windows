@@ -13,7 +13,6 @@
       <ComponentGroupRef Id="MEMORY" />
       <ComponentGroupRef Id="DISK" />
       <ComponentGroupRef Id="CORE" />
-      <ComponentGroupRef Id="DATA" />
     </Feature>
 
 		<UI Id="UI">

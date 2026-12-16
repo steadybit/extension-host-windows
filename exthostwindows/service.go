@@ -41,8 +41,9 @@ const fatalExitCode = uint32(windows.ERROR_INTERNAL_ERROR)
 // manager has been told that the service stopped, also on a later log.Fatal. Exiting any
 // earlier, e.g. by returning from main, makes the SCM report the service as
 // "terminated unexpectedly" (error 1067). The service reports RUNNING once the
-// extension serves HTTP. It returns whether the process runs as a service.
-func ActivateWindowsServiceHandler(stopHandler func()) (isService bool) {
+// extension serves HTTP. It returns whether the process runs as a service. The log goes
+// into config.DataDirectory only if logToFile is set.
+func ActivateWindowsServiceHandler(logToFile bool, stopHandler func()) (isService bool) {
 	isInService, err := svc.IsWindowsService()
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to detect if executed as Windows service")
@@ -55,7 +56,7 @@ func ActivateWindowsServiceHandler(stopHandler func()) (isService bool) {
 	// startup sequence that emits the first log lines (e.g. build information).
 	// Only the blocking svc.Run loop runs in the goroutine; doing the writer
 	// setup there raced with startup logging and dropped the earliest lines.
-	service, err := newExtensionService(stopHandler)
+	service, err := newExtensionService(logToFile, stopHandler)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Error starting as Windows service")
 	}
@@ -101,7 +102,7 @@ type extensionService struct {
 	fail        func()
 }
 
-func newExtensionService(stopHandler func()) (*extensionService, error) {
+func newExtensionService(logToFile bool, stopHandler func()) (*extensionService, error) {
 	eventlog.InstallAsEventCreate("SteadybitExtensionHostWindows", eventlog.Info|eventlog.Error|eventlog.Warning)
 	elog, err := eventlog.Open(serviceName)
 	if err != nil {
@@ -111,29 +112,28 @@ func newExtensionService(stopHandler func()) (*extensionService, error) {
 		log: elog,
 	}
 
-	if err = os.MkdirAll(config.DataDirectory, 0755); err != nil {
-		_ = elog.Error(1, fmt.Sprintf("Failed to create log directory: %v", err))
-	}
+	if logToFile {
+		logFile, err := os.OpenFile(
+			logFilePath,
+			os.O_APPEND|os.O_CREATE|os.O_WRONLY,
+			0664,
+		)
+		if err != nil {
+			_ = elog.Error(1, fmt.Sprintf("Failed to open log file: %v", err))
+			return nil, err
+		}
+		_ = logFile.Close()
+		_ = elog.Info(1, fmt.Sprintf("Log file opened: %s", logFilePath))
 
-	logFile, err := os.OpenFile(
-		logFilePath,
-		os.O_APPEND|os.O_CREATE|os.O_WRONLY,
-		0664,
-	)
-	if err != nil {
-		_ = elog.Error(1, fmt.Sprintf("Failed to open log file: %v", err))
-		return nil, err
+		flw := &lumberjack.Logger{
+			Filename:   logFilePath,
+			MaxBackups: 10,
+			MaxSize:    5,
+		}
+		log.Logger = log.Output(io.MultiWriter(flw, elw))
+	} else {
+		log.Logger = log.Output(elw)
 	}
-	_ = logFile.Close()
-	_ = elog.Info(1, fmt.Sprintf("Log file opened: %s", logFilePath))
-
-	flw := &lumberjack.Logger{
-		Filename:   logFilePath,
-		MaxBackups: 10,
-		MaxSize:    5,
-	}
-
-	log.Logger = log.Output(io.MultiWriter(flw, elw))
 
 	failed := make(chan struct{})
 
