@@ -24,6 +24,20 @@ extensions:
 - [Group Matching](https://github.com/steadybit/discovery-kit/blob/main/docs/target-enrichment.md#group-matching) —
   tag discovered targets with a group, so enrichment rules only match within it.
 
+### Configuration file
+
+When it starts, the extension creates `%PROGRAMDATA%\Steadybit GmbH\Steadybit Windows Host Extension\config.env` with commented examples, unless the file exists. Set the variables above there, one `NAME=value` per line, and restart the `SteadybitWindowsHostExtension` service:
+
+```
+STEADYBIT_EXTENSION_PORT=8086
+STEADYBIT_LOG_LEVEL=debug
+```
+
+- Values in the file override system environment variables of the same name.
+- Save the file as UTF-8. Windows PowerShell's `>>` appends UTF-16, which the extension refuses.
+- Upgrades and uninstalls keep the file.
+- Only administrators and SYSTEM can access the folder. The extension runs as SYSTEM, so it refuses to start if the folder or `config.env` is owned by, or can be changed by, anyone else, or is a link. Administrators are SYSTEM, the Administrators group and its direct members, not members through a domain group such as Domain Admins. The Windows application event log names the reason (see [Installation fails with error 1920](#installation-fails-with-error-1920)).
+
 ## Installation
 
 ### Windows installer
@@ -71,22 +85,31 @@ The extension must be executed as `Administrator` to perform network attacks. Fu
 
 The extension API is not authenticated unless [mutual TLS](https://github.com/steadybit/extension-kit#environment-variables) is configured: anyone who can reach port `8085` can run attacks on the host, bypassing the platform's permissions and audit log. The extension therefore binds its API (`8085`) and health endpoints (`8081`) to `localhost` only.
 
-Only if an agent on another host must reach the extension, set the system environment variable `STEADYBIT_EXTENSION_BIND_ADDRESS` to `0.0.0.0` (all interfaces) or to a specific IP address of the host, and restart the `SteadybitWindowsHostExtension` service:
+Only if an agent on another host must reach the extension, set `STEADYBIT_EXTENSION_BIND_ADDRESS` to `0.0.0.0` (all interfaces) or to a specific IP address of the host in the [configuration file](#configuration-file), and restart the `SteadybitWindowsHostExtension` service:
 
-```powershell
-[Environment]::SetEnvironmentVariable("STEADYBIT_EXTENSION_BIND_ADDRESS", "0.0.0.0", "Machine")
-Restart-Service SteadybitWindowsHostExtension
+```
+STEADYBIT_EXTENSION_BIND_ADDRESS=0.0.0.0
 ```
 
 Restrict access to port `8085` to the agent's host, for example with a Windows Firewall rule, or configure mutual TLS.
 
 ## Troubleshooting
 
-In case of problems, the extension logs are always a good starting point for investigation. They are available as Windows application events or in the logfile `%PROGRAMDATA%/Steadybit GmbH/extension-host-windows.log`.
+In case of problems, the extension logs are always a good starting point for investigation. They are available as Windows application events or in the logfile `%PROGRAMDATA%\Steadybit GmbH\Steadybit Windows Host Extension\extension-host-windows.log` (`%PROGRAMDATA%\Steadybit GmbH\extension-host-windows.log` up to version 0.7.2). Only administrators can open it.
 
 ### Extension can not be reached
 
 Check if the Windows service `SteadybitWindowsHostExtension` is started correctly and (re-)start it.
+
+### Installation fails with error 1920
+
+Error 1920 ("Service 'Steadybit Windows Host Extension' (SteadybitWindowsHostExtension) failed to start") means the extension stopped right after the installer started it. The installer retries the start for about four minutes before it gives up and rolls back. The message asks you to check your privileges, but the actual reason is in the Windows application event log:
+
+```powershell
+Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "SteadybitExtensionHostWindows" } -MaxEvents 5 | Format-List TimeCreated, Message
+```
+
+A common reason is a folder or `config.env` the extension refuses (see [Configuration file](#configuration-file)), e.g. `Failed to load the configuration file: ...\config.env is owned by ...`. The extension keeps an existing folder and file, so one owned by another user may have been put there before the installation by someone who wanted to change the extension's settings. Check the content, then delete the folder or file and run the installer again; the extension creates them anew.
 
 ### Cheatsheet
 
@@ -107,18 +130,15 @@ Restart-Service SteadybitWindowsHostExtension
 
 ```powershell
 # follow the extension log
-Get-Content "$env:ProgramData\Steadybit GmbH\extension-host-windows.log" -Wait -Tail 50
+Get-Content "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\extension-host-windows.log" -Wait -Tail 50
 # the latest entries of the Windows application event log
 Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "SteadybitExtensionHostWindows" } -MaxEvents 20 | Format-List TimeCreated, LevelDisplayName, Message
 ```
 
-For more details, raise the log level to `debug` (or `trace`) and restart the service:
+For more details, set `STEADYBIT_LOG_LEVEL=debug` (or `trace`) in the [configuration file](#configuration-file) and restart the service. Remove the line again afterwards.
 
 ```powershell
-[Environment]::SetEnvironmentVariable("STEADYBIT_LOG_LEVEL", "debug", "Machine")
-Restart-Service SteadybitWindowsHostExtension
-# afterwards, back to the default level
-[Environment]::SetEnvironmentVariable("STEADYBIT_LOG_LEVEL", $null, "Machine")
+notepad "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\config.env"
 Restart-Service SteadybitWindowsHostExtension
 ```
 
@@ -135,7 +155,7 @@ sc.exe query SteadybitWinDivert
 windivertctl.exe list
 # which traffic does the attack match? The extension logs "starting wdna.exe" with the mode, the duration and the
 # path of the filter file, which contains the WinDivert filter (https://reqrypt.org/windivert-doc.html#filter_language)
-Select-String "starting wdna.exe" "$env:ProgramData\Steadybit GmbH\extension-host-windows.log" | Select-Object -Last 1
+Select-String "starting wdna.exe" "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\extension-host-windows.log" | Select-Object -Last 1
 # print the filter, with the path from the log line above. The file only exists while the attack is running
 Get-Content "C:\path\from\the\log\wdna-filter-123456.txt"
 # end a network attack by hand, in case one is left over

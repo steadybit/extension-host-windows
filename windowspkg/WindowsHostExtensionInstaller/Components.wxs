@@ -41,8 +41,9 @@
 			</Component>
 		</ComponentGroup>
     <ComponentGroup Id="CORE" Directory="COREFOLDER">
-      <Component Guid="12621f61-666b-40f4-ac24-d02e4d5436ed">
-				<Environment Id="ExtensionPort" Name="STEADYBIT_EXTENSION_PORT" Value="8085" Permanent="yes" Action="create" System="yes"/>
+      <!-- Must not equal a component GUID of the agent installer: up to 0.7.2 it equaled the agent's CORECOMPONENT, so
+           uninstalling the extension next to the agent left its service behind. -->
+      <Component Guid="dcb2e21b-d83a-4ff8-a826-b61a44f9097d">
         <File Source="./Artifacts/extension-host-windows.exe" KeyPath="yes"/>
 				<ServiceInstall Id="ServiceInstall" Type="ownProcess" Name="SteadybitWindowsHostExtension" DisplayName="!(bind.Property.ProductName)" Start="auto" Vital="yes" ErrorControl="normal">
 					<!-- Restarts the extension after a crash. A fatal error at startup stops the service cleanly, so it is not restarted over and over. -->
