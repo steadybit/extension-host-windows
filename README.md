@@ -26,16 +26,17 @@ extensions:
 
 ### Configuration file
 
-The installer creates `%PROGRAMDATA%\Steadybit GmbH\Steadybit Windows Host Extension\config.env` with commented examples. Set the variables above there, one `NAME=value` per line, and restart the `SteadybitWindowsHostExtension` service:
+When it starts, the extension creates `%PROGRAMDATA%\Steadybit GmbH\Steadybit Windows Host Extension\config.env` with commented examples, unless the file exists. Set the variables above there, one `NAME=value` per line, and restart the `SteadybitWindowsHostExtension` service:
 
 ```
 STEADYBIT_EXTENSION_PORT=8086
 STEADYBIT_LOG_LEVEL=debug
 ```
 
-- Values in the file take precedence over system environment variables of the same name. System environment variables still apply where the file doesn't set the variable.
+- Values in the file override system environment variables of the same name.
+- Save the file as UTF-8. Windows PowerShell's `>>` appends UTF-16, which the extension refuses.
 - Upgrades and uninstalls keep the file.
-- Only administrators and SYSTEM can access the folder. The extension runs as SYSTEM, so it refuses to start if `config.env` is owned by, or can be changed by, anyone else, or is a link. The Windows application event log then names the reason (see [Installation fails with error 1920](#installation-fails-with-error-1920)).
+- Only administrators and SYSTEM can access the folder. The extension runs as SYSTEM, so it refuses to start if the folder or `config.env` is owned by, or can be changed by, anyone else, or is a link. Administrators are SYSTEM, the Administrators group and its direct members, not members through a domain group such as Domain Admins. The Windows application event log names the reason (see [Installation fails with error 1920](#installation-fails-with-error-1920)).
 
 ## Installation
 
@@ -108,13 +109,7 @@ Error 1920 ("Service 'Steadybit Windows Host Extension' (SteadybitWindowsHostExt
 Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "SteadybitExtensionHostWindows" } -MaxEvents 5 | Format-List TimeCreated, Message
 ```
 
-A common reason is a `config.env` the extension refuses, e.g. `Failed to load the configuration file: ...\config.env is owned by ...`. The installer keeps an existing `config.env`, and the extension runs as SYSTEM, so it only accepts the file if no one but SYSTEM and administrators owns it or can change it, and if it is not a link. A file owned by another user may have been put there by someone who wanted to change the extension's settings before it was installed. Check its content, then delete it, or give it to the Administrators group and reset its permissions to those of the folder, and run the installer again:
-
-```powershell
-$configFile = "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\config.env"
-icacls $configFile /setowner "*S-1-5-32-544"
-icacls $configFile /reset
-```
+A common reason is a folder or `config.env` the extension refuses (see [Configuration file](#configuration-file)), e.g. `Failed to load the configuration file: ...\config.env is owned by ...`. The extension keeps an existing folder and file, so one owned by another user may have been put there before the installation by someone who wanted to change the extension's settings. Check the content, then delete the folder or file and run the installer again; the extension creates them anew.
 
 ### Cheatsheet
 
