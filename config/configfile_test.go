@@ -12,9 +12,9 @@ import (
 func TestParseConfigFile(t *testing.T) {
 	content := "# comment\r\n" +
 		"\r\n" +
-		"STEADYBIT_EXTENSION_PORT=8086\r\n" +
+		"STEADYBIT_EXTENSION_PORT=8086 \r\n" +
 		"  STEADYBIT_LOG_LEVEL = debug\r\n" +
-		"QUOTED=\"a b\"\n" +
+		"QUOTED=\"a b\" \n" +
 		"SINGLE='c'\n" +
 		"EMPTY=\n" +
 		"WITH_EQUALS=a=b\n" +
@@ -25,7 +25,7 @@ func TestParseConfigFile(t *testing.T) {
 
 	assert.Equal(t, []Setting{
 		{"STEADYBIT_EXTENSION_PORT", "8086"},
-		{"STEADYBIT_LOG_LEVEL", " debug"},
+		{"STEADYBIT_LOG_LEVEL", "debug"},
 		{"QUOTED", "a b"},
 		{"SINGLE", "c"},
 		{"EMPTY", ""},

@@ -5,10 +5,13 @@ package config
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 	"unsafe"
 
@@ -42,8 +45,8 @@ func readTrusted(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Opening the link itself, and checking and reading through the same handle, so the file cannot be swapped
-	// in between.
+	// Opening the link itself, and checking and reading through the same handle without sharing it for writing, so
+	// the file can neither be swapped nor changed in between.
 	handle, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING,
 		windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
@@ -52,21 +55,39 @@ func readTrusted(path string) (string, error) {
 	file := os.NewFile(uintptr(handle), path)
 	defer func() { _ = file.Close() }()
 
-	if err := checkTrusted(handle); err != nil {
-		return "", fmt.Errorf("%s %w; only SYSTEM and administrators may own or change it", path, err)
+	if err := checkTrusted(handle, writeAccess); err != nil {
+		return "", untrusted(path, err)
 	}
 
 	content, err := io.ReadAll(file)
 	if err != nil {
 		return "", err
 	}
-	return decode(content)
+	text, err := decode(content)
+	if err != nil {
+		return "", fmt.Errorf("%s %w", path, err)
+	}
+	return text, nil
 }
 
-const writeAccess = windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.WRITE_DAC | windows.WRITE_OWNER |
-	windows.DELETE | windows.GENERIC_WRITE | windows.GENERIC_ALL
+func untrusted(path string, err error) error {
+	return fmt.Errorf("%s %w; only SYSTEM and administrators may own or change it", path, err)
+}
 
-func checkTrusted(handle windows.Handle) error {
+const (
+	fileDeleteChild = 0x40
+	// For a folder, FILE_WRITE_DATA and FILE_APPEND_DATA allow adding files and folders.
+	writeAccess = windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | fileDeleteChild | windows.WRITE_DAC |
+		windows.WRITE_OWNER | windows.DELETE | windows.GENERIC_WRITE | windows.GENERIC_ALL
+
+	accessAllowedObjectAceType         = 5
+	accessAllowedCallbackAceType       = 9
+	accessAllowedCallbackObjectAceType = 11
+)
+
+// checkTrusted checks that the file or folder is no link and that no one but SYSTEM and administrators owns it or has
+// any of the given access rights.
+func checkTrusted(handle windows.Handle, access windows.ACCESS_MASK) error {
 	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(handle, &info); err != nil {
 		return fmt.Errorf("cannot be inspected: %w", err)
@@ -103,13 +124,18 @@ func checkTrusted(handle windows.Handle) error {
 		if err := windows.GetAce(dacl, i, &ace); err != nil {
 			return fmt.Errorf("cannot be inspected: %w", err)
 		}
-		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE || ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 ||
-			ace.Mask&writeAccess == 0 {
+		if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 || ace.Mask&access == 0 {
 			continue
 		}
-		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
-		if !isTrusted(sid) {
-			return fmt.Errorf("may be changed by %s", describe(sid))
+		switch ace.Header.AceType {
+		// A callback (conditional) entry has the same layout, and its condition may hold.
+		case windows.ACCESS_ALLOWED_ACE_TYPE, accessAllowedCallbackAceType:
+			sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+			if !isTrusted(sid) {
+				return fmt.Errorf("may be changed by %s", describe(sid))
+			}
+		case accessAllowedObjectAceType, accessAllowedCallbackObjectAceType:
+			return errors.New("has an object access rule, which is not checked")
 		}
 	}
 	return nil
@@ -120,34 +146,24 @@ func isTrusted(sid *windows.SID) bool {
 		isAdministrator(sid)
 }
 
-var (
-	netapi32                    = windows.NewLazySystemDLL("netapi32.dll")
-	procNetLocalGroupGetMembers = netapi32.NewProc("NetLocalGroupGetMembers")
-	procNetUserGetLocalGroups   = netapi32.NewProc("NetUserGetLocalGroups")
-)
+var procNetLocalGroupGetMembers = windows.NewLazySystemDLL("netapi32.dll").NewProc("NetLocalGroupGetMembers")
 
-const (
-	lgIncludeIndirect  = 1
-	maxPreferredLength = 0xFFFFFFFF
-)
+const maxPreferredLength = 0xFFFFFFFF
 
 // Files an elevated administrator creates belong to the administrator's own account, not to the Administrators
-// group (the default since Windows Vista). Direct members come from the local account database. Only membership
-// through a domain group, such as Domain Admins, needs a domain controller, which may not be reachable yet while
-// Windows starts the service at boot.
+// group (the default since Windows Vista). Only direct members of the group are trusted: they come from the local
+// account database, while membership through a domain group, such as Domain Admins, needs a domain controller, which
+// may not be reachable yet while Windows starts the service at boot.
 func isAdministrator(sid *windows.SID) bool {
 	administrators, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	if err != nil {
 		return false
 	}
-	group, err := accountName(administrators)
+	// The group name without "BUILTIN\", which is localized.
+	group, _, _, err := administrators.LookupAccount("")
 	if err != nil {
 		return false
 	}
-	return isDirectMember(group, sid) || isIndirectMember(sid)
-}
-
-func isDirectMember(group string, sid *windows.SID) bool {
 	name, err := windows.UTF16PtrFromString(group)
 	if err != nil {
 		return false
@@ -165,35 +181,6 @@ func isDirectMember(group string, sid *windows.SID) bool {
 	// LOCALGROUP_MEMBERS_INFO_0 holds just the member's SID.
 	for _, member := range unsafe.Slice((**windows.SID)(unsafe.Pointer(buffer)), read) {
 		if windows.EqualSid(member, sid) {
-			return true
-		}
-	}
-	return false
-}
-
-func isIndirectMember(sid *windows.SID) bool {
-	account, err := accountName(sid)
-	if err != nil {
-		return false
-	}
-	name, err := windows.UTF16PtrFromString(account)
-	if err != nil {
-		return false
-	}
-	var buffer *byte
-	var read, total uint32
-	status, _, _ := procNetUserGetLocalGroups.Call(0, uintptr(unsafe.Pointer(name)), 0, lgIncludeIndirect,
-		uintptr(unsafe.Pointer(&buffer)), maxPreferredLength, uintptr(unsafe.Pointer(&read)),
-		uintptr(unsafe.Pointer(&total)))
-	if status != 0 {
-		return false
-	}
-	defer func() { _ = windows.NetApiBufferFree(buffer) }()
-
-	// LOCALGROUP_USERS_INFO_0 holds just the group name. Group names are localized, so compare SIDs.
-	for _, group := range unsafe.Slice((**uint16)(unsafe.Pointer(buffer)), read) {
-		groupSid, _, _, err := windows.LookupSID("", windows.UTF16PtrToString(group))
-		if err == nil && groupSid.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
 			return true
 		}
 	}
@@ -219,15 +206,25 @@ func describe(sid *windows.SID) string {
 	return fmt.Sprintf("%s (%s)", name, sid)
 }
 
-var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
-
-// decode reads UTF-8. A file without a BOM whose bytes are not valid UTF-8 is read in the ANSI code page instead:
-// Windows PowerShell's Set-Content and Notepad before Windows 10 1903 save files that way.
+// decode reads UTF-8 and, with a BOM, UTF-16. A file without a BOM whose bytes are not valid UTF-8 is read in the ANSI
+// code page instead: Windows PowerShell's Set-Content and Notepad before Windows 10 1903 save files that way.
 func decode(content []byte) (string, error) {
-	if bytes.HasPrefix(content, utf8BOM) {
-		return string(content[len(utf8BOM):]), nil
+	text, err := decodeText(content)
+	if err == nil && strings.ContainsRune(text, 0) {
+		err = errors.New("has mixed encodings: Windows PowerShell's >> appends UTF-16; save it as UTF-8")
 	}
-	if utf8.Valid(content) {
+	return text, err
+}
+
+func decodeText(content []byte) (string, error) {
+	switch {
+	case bytes.HasPrefix(content, []byte{0xEF, 0xBB, 0xBF}):
+		return string(content[3:]), nil
+	case bytes.HasPrefix(content, []byte{0xFF, 0xFE}):
+		return decodeUTF16(content[2:], binary.LittleEndian), nil
+	case bytes.HasPrefix(content, []byte{0xFE, 0xFF}):
+		return decodeUTF16(content[2:], binary.BigEndian), nil
+	case utf8.Valid(content):
 		return string(content), nil
 	}
 
@@ -239,4 +236,12 @@ func decode(content []byte) (string, error) {
 		return "", fmt.Errorf("cannot decode code page %d: %w", acp, err)
 	}
 	return windows.UTF16ToString(wide[:n]), nil
+}
+
+func decodeUTF16(content []byte, order binary.ByteOrder) string {
+	units := make([]uint16, len(content)/2)
+	for i := range units {
+		units[i] = order.Uint16(content[2*i:])
+	}
+	return string(utf16.Decode(units))
 }

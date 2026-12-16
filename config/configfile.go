@@ -10,8 +10,8 @@ import (
 	"unicode"
 )
 
-// DataDirectory is the folder the installer creates from its Manufacturer and ProductName, next to the agent's
-// "Steadybit Agent" folder.
+// DataDirectory is named after the installer's Manufacturer and ProductName, next to the agent's "Steadybit Agent"
+// folder.
 var DataDirectory = filepath.Join(os.Getenv("ProgramData"), "Steadybit GmbH", "Steadybit Windows Host Extension")
 
 var ConfigFile = filepath.Join(DataDirectory, "config.env")
@@ -35,7 +35,7 @@ func ParseConfigFile(content string) []Setting {
 		if !found || name == "" {
 			continue
 		}
-		settings = append(settings, Setting{Name: name, Value: unquote(value)})
+		settings = append(settings, Setting{Name: name, Value: unquote(strings.TrimSpace(value))})
 	}
 	return settings
 }
