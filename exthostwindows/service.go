@@ -17,6 +17,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/steadybit/extension-host-windows/config"
 	"github.com/steadybit/extension-kit/exthttp"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -25,8 +26,7 @@ import (
 )
 
 var serviceName = "SteadybitExtensionHostWindows"
-var applicationDataPath = filepath.Join(os.Getenv("ProgramData"), "Steadybit GmbH")
-var logFilePath = filepath.Join(applicationDataPath, "extension-host-windows.log")
+var logFilePath = filepath.Join(config.DataDirectory, "extension-host-windows.log")
 
 // waitHint is in milliseconds. Startup includes WMI queries; stopping rolls back
 // running actions.
@@ -111,7 +111,7 @@ func newExtensionService(stopHandler func()) (*extensionService, error) {
 		log: elog,
 	}
 
-	if err = os.MkdirAll(applicationDataPath, 0755); err != nil {
+	if err = os.MkdirAll(config.DataDirectory, 0755); err != nil {
 		_ = elog.Error(1, fmt.Sprintf("Failed to create log directory: %v", err))
 	}
 
