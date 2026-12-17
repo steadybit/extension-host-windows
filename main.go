@@ -27,6 +27,9 @@ import (
 )
 
 func main() {
+	// Before anything reads the environment, the logging setup included. An error is reported once the service handler
+	// can log it to the event log.
+	settingsErr := config.LoadSettings()
 	extlogging.InitZeroLog()
 
 	// Export OpenTelemetry traces when an OTLP endpoint is configured, so an
@@ -53,6 +56,10 @@ func main() {
 			log.Warn().Err(err).Msg("OpenTelemetry shutdown failed")
 		}
 	})
+
+	if settingsErr != nil {
+		log.Fatal().Err(settingsErr).Msg("failed to load the settings")
+	}
 
 	// Attacks are stopped through their job objects only, so without it their processes would outlive the extension.
 	// After the service handler, so a failure stops the service instead of triggering the restart after a crash.
