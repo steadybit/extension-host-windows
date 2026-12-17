@@ -162,6 +162,18 @@ jobs:
             dist/*.msi
           retention-days: 7
 
+      - name: Test installing and upgrading the MSI
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: .\windowspkg\test\msi-upgrade-test.ps1 -Msi (Get-ChildItem dist\*.msi | Select-Object -First 1).FullName
+
+      - name: Upload MSI test logs
+        uses: actions/upload-artifact@v7
+        if: failure() || cancelled()
+        with:
+          name: msi-test-logs
+          path: ${{ runner.temp }}/steadybit-msi-upgrade-test/*.log
+          retention-days: 7
+
       - name: Release
         uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
