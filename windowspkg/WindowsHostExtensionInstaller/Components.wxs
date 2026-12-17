@@ -42,7 +42,8 @@
 		</ComponentGroup>
     <ComponentGroup Id="CORE" Directory="COREFOLDER">
       <Component Guid="12621f61-666b-40f4-ac24-d02e4d5436ed">
-				<Environment Id="ExtensionPort" Name="STEADYBIT_EXTENSION_PORT" Value="8085" Permanent="yes" Action="create" System="yes"/>
+				<!-- Installers before this one set the port as a machine-wide variable; Package.wxs moves it into the settings key. -->
+				<Environment Id="ExtensionPort" Name="STEADYBIT_EXTENSION_PORT" Action="remove" System="yes"/>
         <File Source="./Artifacts/extension-host-windows.exe" KeyPath="yes"/>
 				<ServiceInstall Id="ServiceInstall" Type="ownProcess" Name="SteadybitWindowsHostExtension" DisplayName="!(bind.Property.ProductName)" Start="auto" Vital="yes" ErrorControl="normal">
 					<!-- Restarts the extension after a crash. A fatal error at startup stops the service cleanly, so it is not restarted over and over. -->
@@ -50,6 +51,20 @@
 				</ServiceInstall>
 				<ServiceControl Id="StartService" Name="SteadybitWindowsHostExtension" Start="install" Stop="both" Remove="uninstall" Wait="yes"/>
       </Component>
+			<!-- The extension sets every value of this key as an environment variable (config.LoadSettings), so administrators
+			     can add other variables here as well. Permanent: neither an uninstall nor the removal of the previous product
+			     during an upgrade deletes them; this installer only rewrites the port.
+			     SDDL: protected DACL, full access for SYSTEM and Administrators only; aliases because account names are localized. -->
+			<Component Id="SettingsComponent" Guid="88e0dfdb-f9b4-4f91-a6ca-c26b5700d271" Permanent="yes">
+				<RegistryKey Root="HKLM" Key="SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment" ForceCreateOnInstall="yes">
+					<PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)"/>
+					<!-- The installer applies the DACL only when the first row it writes into the key carries it, and the row order
+					     is not under our control, so both rows do. -->
+					<RegistryValue Name="STEADYBIT_EXTENSION_PORT" Type="string" Value="[STEADYBIT_EXTENSION_PORT]" KeyPath="yes">
+						<PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)"/>
+					</RegistryValue>
+				</RegistryKey>
+			</Component>
     </ComponentGroup>
 		<ComponentGroup Id="LICENSES" Directory="LICENSESFOLDER">
 			<Component Guid="008f98bc-24ac-472f-8db5-1cb7075a500a">

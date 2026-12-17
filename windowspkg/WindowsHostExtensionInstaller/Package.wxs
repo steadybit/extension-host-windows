@@ -6,6 +6,19 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall the current version to install this older version. Setup will now exit." AllowSameVersionUpgrades="yes"/>
 		<Media Id="1" EmbedCab="yes" Cabinet="cab1"/>
 
+		<!-- The port, kept across upgrades: a value passed to the installer wins over the one stored in the settings key
+		     (Components.wxs, SettingsComponent), which wins over the machine-wide variable earlier installers set. -->
+		<Property Id="STEADYBIT_EXTENSION_PORT" Secure="yes"/>
+		<Property Id="STORED_STEADYBIT_EXTENSION_PORT">
+			<RegistrySearch Id="StoredPort" Root="HKLM" Key="SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment" Name="STEADYBIT_EXTENSION_PORT" Type="raw"/>
+		</Property>
+		<Property Id="LEGACY_STEADYBIT_EXTENSION_PORT">
+			<RegistrySearch Id="LegacyPort" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Session Manager\Environment" Name="STEADYBIT_EXTENSION_PORT" Type="raw"/>
+		</Property>
+		<SetProperty Action="RestoreStoredPort" Id="STEADYBIT_EXTENSION_PORT" Value="[STORED_STEADYBIT_EXTENSION_PORT]" After="AppSearch" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
+		<SetProperty Action="RestoreLegacyPort" Id="STEADYBIT_EXTENSION_PORT" Value="[LEGACY_STEADYBIT_EXTENSION_PORT]" After="RestoreStoredPort" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
+		<SetProperty Action="DefaultPort" Id="STEADYBIT_EXTENSION_PORT" Value="8085" After="RestoreLegacyPort" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
+
     <Feature Id="Main">
       <ComponentGroupRef Id="WDNA" />
       <ComponentGroupRef Id="LICENSES" />
