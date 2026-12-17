@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- feat: the Windows service reads its settings from the registry key `HKLM\SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment`, which upgrades, repairs and uninstalls keep. The installer accepts `STEADYBIT_EXTENSION_PORT` and moves the port from the machine-wide variable earlier installers set into the key.
+- fix: the installer restricts `C:\ProgramData\Steadybit GmbH` to SYSTEM and Administrators, including what earlier versions created there. The extension log inherited the `ProgramData` permissions, so every local user could read it and create files there.
+
 ## v0.7.3
 
 ### Dependency updates

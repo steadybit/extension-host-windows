@@ -24,6 +24,20 @@ extensions:
 - [Group Matching](https://github.com/steadybit/discovery-kit/blob/main/docs/target-enrichment.md#group-matching) —
   tag discovered targets with a group, so enrichment rules only match within it.
 
+### Settings of the Windows service
+
+The service reads its settings from the registry key `HKLM\SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment`: every string value there is set as an environment variable of the extension, named like the value. Only SYSTEM and administrators may read or change the key. Change a setting in an elevated PowerShell and restart the service:
+
+```powershell
+$settings = "HKLM:\SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment"
+Set-ItemProperty $settings -Name STEADYBIT_LOG_LEVEL -Value debug
+Restart-Service SteadybitWindowsHostExtension
+# remove a setting again
+Remove-ItemProperty $settings -Name STEADYBIT_LOG_LEVEL
+```
+
+The installer writes `STEADYBIT_EXTENSION_PORT` there (default `8085`, or the value passed as `msiexec /i <msi> STEADYBIT_EXTENSION_PORT=<port>`) and keeps all other values. Upgrades, repairs and uninstalls keep the key. Installers before this change set the port as a machine-wide environment variable; an upgrade moves it into the key.
+
 ## Installation
 
 ### Windows installer
@@ -35,7 +49,7 @@ Download the latest Windows installer [here](https://windows-registry.steadybit.
 Specific versions of the Windows host extension can be found in the [Steadybit Windows Registry](https://windows-registry.steadybit.com/#steadybit-extension-host-windows/).
 
 As the extension requires extended privileges to execute host attacks, like injecting network traffic errors, the installer and the extension need to be executed as an **Administrator user**.
-During installation, a Windows Service named `SteadybitWindowsHostExtension` is created and configured. It runs on startup on port `8085` and, by default, only accepts connections from the same host (`localhost`).
+During installation, a Windows Service named `SteadybitWindowsHostExtension` is created and configured. It runs on startup on port `8085` (see [Settings of the Windows service](#settings-of-the-windows-service) for another port) and, by default, only accepts connections from the same host (`localhost`).
 
 #### Pre-release versions
 
@@ -71,10 +85,10 @@ The extension must be executed as `Administrator` to perform network attacks. Fu
 
 The extension API is not authenticated unless [mutual TLS](https://github.com/steadybit/extension-kit#environment-variables) is configured: anyone who can reach port `8085` can run attacks on the host, bypassing the platform's permissions and audit log. The extension therefore binds its API (`8085`) and health endpoints (`8081`) to `localhost` only.
 
-Only if an agent on another host must reach the extension, set the system environment variable `STEADYBIT_EXTENSION_BIND_ADDRESS` to `0.0.0.0` (all interfaces) or to a specific IP address of the host, and restart the `SteadybitWindowsHostExtension` service:
+Only if an agent on another host must reach the extension, set `STEADYBIT_EXTENSION_BIND_ADDRESS` to `0.0.0.0` (all interfaces) or to a specific IP address of the host in the [settings](#settings-of-the-windows-service), and restart the `SteadybitWindowsHostExtension` service:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("STEADYBIT_EXTENSION_BIND_ADDRESS", "0.0.0.0", "Machine")
+Set-ItemProperty "HKLM:\SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment" -Name STEADYBIT_EXTENSION_BIND_ADDRESS -Value 0.0.0.0
 Restart-Service SteadybitWindowsHostExtension
 ```
 
@@ -82,7 +96,7 @@ Restrict access to port `8085` to the agent's host, for example with a Windows F
 
 ## Troubleshooting
 
-In case of problems, the extension logs are always a good starting point for investigation. They are available as Windows application events or in the logfile `%PROGRAMDATA%/Steadybit GmbH/extension-host-windows.log`.
+In case of problems, the extension logs are always a good starting point for investigation. They are available as Windows application events or in the logfile `%PROGRAMDATA%/Steadybit GmbH/extension-host-windows.log`. The installer restricts `%PROGRAMDATA%/Steadybit GmbH` to SYSTEM and Administrators, so reading the logfile needs an administrator.
 
 ### Extension can not be reached
 
@@ -115,10 +129,11 @@ Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Steady
 For more details, raise the log level to `debug` (or `trace`) and restart the service:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("STEADYBIT_LOG_LEVEL", "debug", "Machine")
+$settings = "HKLM:\SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment"
+Set-ItemProperty $settings -Name STEADYBIT_LOG_LEVEL -Value debug
 Restart-Service SteadybitWindowsHostExtension
 # afterwards, back to the default level
-[Environment]::SetEnvironmentVariable("STEADYBIT_LOG_LEVEL", $null, "Machine")
+Remove-ItemProperty $settings -Name STEADYBIT_LOG_LEVEL
 Restart-Service SteadybitWindowsHostExtension
 ```
 
