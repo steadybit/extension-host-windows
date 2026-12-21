@@ -44,7 +44,7 @@
       <Component Guid="12621f61-666b-40f4-ac24-d02e4d5436ed">
 				<!-- Installers before this one set the port as a machine-wide variable; Package.wxs moves it into the settings key. -->
 				<Environment Id="ExtensionPort" Name="STEADYBIT_EXTENSION_PORT" Action="remove" System="yes"/>
-        <File Source="./Artifacts/extension-host-windows.exe" KeyPath="yes"/>
+        <File Id="ExtensionExe" Source="./Artifacts/extension-host-windows.exe" KeyPath="yes"/>
 				<ServiceInstall Id="ServiceInstall" Type="ownProcess" Name="SteadybitWindowsHostExtension" DisplayName="!(bind.Property.ProductName)" Start="auto" Vital="yes" ErrorControl="normal">
 					<!-- Restarts the extension after a crash. A fatal error at startup stops the service cleanly, so it is not restarted over and over. -->
 					<util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="10" ResetPeriodInDays="1"/>

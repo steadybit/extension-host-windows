@@ -19,6 +19,13 @@
 		<SetProperty Action="RestoreLegacyPort" Id="STEADYBIT_EXTENSION_PORT" Value="[LEGACY_STEADYBIT_EXTENSION_PORT]" After="RestoreStoredPort" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
 		<SetProperty Action="DefaultPort" Id="STEADYBIT_EXTENSION_PORT" Value="8085" After="RestoreLegacyPort" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
 
+		<!-- C:\ProgramData\Steadybit GmbH holds the extension log (and the agent's state and log). ProgramData lets every user
+		     read files and create new ones, so the extension restricts it to SYSTEM and Administrators (exthostwindows.LockDataFolder). -->
+		<CustomAction Id="LockDataFolder" FileRef="ExtensionExe" ExeCommand="lock-data-folder" Execute="deferred" Impersonate="no" Return="check"/>
+		<InstallExecuteSequence>
+			<Custom Action="LockDataFolder" Before="StartServices" Condition="NOT REMOVE~=&quot;ALL&quot;"/>
+		</InstallExecuteSequence>
+
     <Feature Id="Main">
       <ComponentGroupRef Id="WDNA" />
       <ComponentGroupRef Id="LICENSES" />

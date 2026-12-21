@@ -6,6 +6,7 @@ package exthostwindows
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -27,6 +29,39 @@ import (
 var serviceName = "SteadybitExtensionHostWindows"
 var applicationDataPath = filepath.Join(os.Getenv("ProgramData"), "Steadybit GmbH")
 var logFilePath = filepath.Join(applicationDataPath, "extension-host-windows.log")
+
+// dataFolderSddl restricts the folder of the log (shared with the agent's state and log) to SYSTEM and Administrators.
+// ProgramData lets every user read files and create new ones.
+const dataFolderSddl = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+
+// LockDataFolder restricts the folder of the log to SYSTEM and Administrators. The installer runs it as
+// "extension-host-windows.exe lock-data-folder".
+func LockDataFolder() error {
+	return lockDataFolder(applicationDataPath)
+}
+
+// lockDataFolder creates the folder with dataFolderSddl or sets it on the existing one. Setting the DACL by name also
+// replaces the inherited entries of everything below, which earlier versions created with the ProgramData ACL; it
+// keeps explicit entries and does not follow junctions.
+func lockDataFolder(path string) error {
+	sd, err := windows.SecurityDescriptorFromString(dataFolderSddl)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	err = windows.CreateDirectory(name, &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd})
+	if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+}
 
 // waitHint is in milliseconds. Startup includes WMI queries; stopping rolls back
 // running actions.

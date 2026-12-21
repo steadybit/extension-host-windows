@@ -4,11 +4,15 @@
 package exthostwindows
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
 )
@@ -131,4 +135,48 @@ func TestEventLogWriter_mapLevel_Disabled(t *testing.T) {
 	for _, level := range []string{"trace", "debug", "info", "warn", "error", "fatal", "panic", "unknown"} {
 		assert.NotNil(t, w.mapLevel(level), "level %q", level)
 	}
+}
+
+func dacl(t *testing.T, path string) string {
+	t.Helper()
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	require.NoError(t, err)
+	return sd.String()
+}
+
+func unlockForCleanup(t *testing.T, path string) {
+	// Lets the test user delete the folder again when it does not run as administrator.
+	t.Cleanup(func() {
+		sd, _ := windows.SecurityDescriptorFromString("D:(A;OICI;FA;;;WD)")
+		everyone, _, _ := sd.DACL()
+		_ = windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.UNPROTECTED_DACL_SECURITY_INFORMATION, nil, nil, everyone, nil)
+	})
+}
+
+func TestLockDataFolder(t *testing.T) {
+	root := t.TempDir()
+	data := filepath.Join(root, "data")
+	target := filepath.Join(root, "target")
+	require.NoError(t, os.MkdirAll(filepath.Join(data, "sub"), 0755))
+	require.NoError(t, os.MkdirAll(target, 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(data, "sub", "old.log"), []byte("x"), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(target, "file"), []byte("x"), 0644))
+	require.NoError(t, exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(data, "link"), target).Run())
+	targetBefore := dacl(t, filepath.Join(target, "file"))
+	unlockForCleanup(t, data)
+
+	require.NoError(t, lockDataFolder(data))
+
+	assert.Equal(t, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", dacl(t, data))
+	assert.Equal(t, "D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)", dacl(t, filepath.Join(data, "sub", "old.log")))
+	assert.Equal(t, targetBefore, dacl(t, filepath.Join(target, "file")), "followed the junction")
+}
+
+func TestLockDataFolder_creates(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	unlockForCleanup(t, data)
+
+	require.NoError(t, lockDataFolder(data))
+
+	assert.Equal(t, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", dacl(t, data))
 }

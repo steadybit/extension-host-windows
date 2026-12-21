@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -27,6 +29,14 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "lock-data-folder" {
+		if err := exthostwindows.LockDataFolder(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	// Before anything reads the environment, the logging setup included. An error is reported once the service handler
 	// can log it to the event log.
 	settingsErr := config.LoadSettings()
