@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.3
+
+### Dependency updates
+
+- github.com/steadybit/discovery-kit/go/discovery_kit_api v1.8.0 → v1.9.0
+- golang.org/x/net v0.63.0 → v0.64.0
+- golang.org/x/sys v0.50.0 → v0.51.0
+
 ## v0.7.2
 
 - fix: "Stress CPU", "Stress IO" and "Fill memory" fail when their tool exits with an error before the attack ends, naming the tool, its exit error and the end of its output, instead of ending as if the attack had succeeded
