@@ -137,6 +137,27 @@ Invoke-Msi @('/i', $Msi, 'REINSTALL=ALL', 'REINSTALLMODE=vomus', 'STEADYBIT_EXTE
 Assert-Settings ([ordered]@{ STEADYBIT_EXTENSION_PORT = '8088'; STEADYBIT_EXTENSION_HEALTH_PORT = '8082' }) 'new port'
 Assert-Listening 8088 'new port'
 
+Step 'An installer whose user may not read the settings keeps them'
+# A double-clicked installer runs everything but its SYSTEM actions with the user's limited token, even after the UAC
+# prompt. Taking Administrators' read access away gives this elevated test the same situation. Administrators keep the
+# right to change the DACL, so the test can restore it. Not Get-Acl/Set-Acl: they open the key for reading.
+function Set-SettingsDacl([string]$sddl) {
+    $hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+    $key = $hklm.OpenSubKey('SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment', 'ReadWriteSubTree', [System.Security.AccessControl.RegistryRights]'ChangePermissions, ReadPermissions')
+    $security = New-Object System.Security.AccessControl.RegistrySecurity
+    $security.SetSecurityDescriptorSddlForm($sddl, 'Access')
+    $key.SetAccessControl($security)
+    $key.Close()
+}
+Set-SettingsDacl 'D:P(A;CI;KA;;;SY)(A;;RCWD;;;BA)'
+Invoke-Msi @('/fa', $Msi) 'repair-unreadable.log'
+$sddl = (Get-Acl $settingsKey).Sddl
+Check ($sddl -like '*(A;CI;KA;;;BA)*') "unreadable settings: the installer gave Administrators their access back (got $sddl)"
+# In case it did not, so the checks below can read the key.
+Set-SettingsDacl 'D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)'
+Assert-Settings ([ordered]@{ STEADYBIT_EXTENSION_PORT = '8088'; STEADYBIT_EXTENSION_HEALTH_PORT = '8082' }) 'unreadable settings'
+Assert-Listening 8088 'unreadable settings'
+
 Step 'Uninstall keeps the settings, a reinstall uses them'
 Invoke-Msi @('/x', $Msi) 'uninstall.log'
 Assert-Settings ([ordered]@{ STEADYBIT_EXTENSION_PORT = '8088' }) 'uninstall'
