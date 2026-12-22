@@ -90,8 +90,8 @@ github.com/steadybit/action-kit/go/action_kit_commons v1.16.5 h1:ZOw5ORez33PdS6C
 github.com/steadybit/action-kit/go/action_kit_commons v1.16.5/go.mod h1:vqK4wl5aI128P3As/985eZWD0+p+bK9tOkruv/Yq3B0=
 github.com/steadybit/action-kit/go/action_kit_sdk v1.4.4 h1:AuU5zY4qxl7n3sqmizGl94amHOLXYBn1XFzQ1Jr9b+M=
 github.com/steadybit/action-kit/go/action_kit_sdk v1.4.4/go.mod h1:Ks6cpl8DfiHg298RrI4BySEWVS1gKo/zibBX8zcNCVc=
-github.com/steadybit/action-kit/go/action_kit_test v1.4.17 h1:Asb767fnH4nL3CBEMaGUzXtfn1t2FMYAMnvZc8rI+1c=
-github.com/steadybit/action-kit/go/action_kit_test v1.4.17/go.mod h1:vp8ir+/w1V6zJQWef+kTDSh6r3W3tM6JPAtrVZxZT2I=
+github.com/steadybit/action-kit/go/action_kit_test v1.4.19 h1:5WmQrQ0ffPrkGOMV8sWnxLumrNCve91v/v2dc6Y1hrc=
+github.com/steadybit/action-kit/go/action_kit_test v1.4.19/go.mod h1:yjxh3MfzozjpCGkFsOhkAXnkKsjsPncyZSY4W/VTCZE=
 github.com/steadybit/discovery-kit/go/discovery_kit_api v1.9.0 h1:VdyIsCFVr/KJRYpKXV7j5oKJq7e7R2pNCMKRKKrvX+s=
 github.com/steadybit/discovery-kit/go/discovery_kit_api v1.9.0/go.mod h1:Gg+UXFT+XhDEWsJPxTPf/tJr6y3F7dI6wqZGXCINCQU=
 github.com/steadybit/discovery-kit/go/discovery_kit_commons v0.3.2 h1:uwUHBnKzxH+yX0ZuPN+IoGtWjEGYGqRMimWWQMnd1q0=
