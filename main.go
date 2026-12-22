@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -29,8 +30,15 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "lock-data-folder" {
-		if err := exthostwindows.LockDataFolder(); err != nil {
+	// Commands the installer runs as SYSTEM (windowspkg/WindowsHostExtensionInstaller/Package.wxs).
+	if len(os.Args) > 1 && (os.Args[1] == "lock-data-folder" || os.Args[1] == "write-settings") {
+		var err error
+		if os.Args[1] == "lock-data-folder" {
+			err = exthostwindows.LockDataFolder()
+		} else {
+			err = config.WriteInstallerSettings(strings.Join(os.Args[2:], ""))
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

@@ -51,20 +51,6 @@
 				</ServiceInstall>
 				<ServiceControl Id="StartService" Name="SteadybitWindowsHostExtension" Start="install" Stop="both" Remove="uninstall" Wait="yes"/>
       </Component>
-			<!-- The extension sets every value of this key as an environment variable (config.LoadSettings), so administrators
-			     can add other variables here as well. Permanent: neither an uninstall nor the removal of the previous product
-			     during an upgrade deletes them; this installer only rewrites the port.
-			     SDDL: protected DACL, full access for SYSTEM and Administrators only; aliases because account names are localized. -->
-			<Component Id="SettingsComponent" Guid="88e0dfdb-f9b4-4f91-a6ca-c26b5700d271" Permanent="yes">
-				<RegistryKey Root="HKLM" Key="SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment" ForceCreateOnInstall="yes">
-					<PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)"/>
-					<!-- The installer applies the DACL only when the first row it writes into the key carries it, and the row order
-					     is not under our control, so both rows do. -->
-					<RegistryValue Name="STEADYBIT_EXTENSION_PORT" Type="string" Value="[STEADYBIT_EXTENSION_PORT]" KeyPath="yes">
-						<PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)"/>
-					</RegistryValue>
-				</RegistryKey>
-			</Component>
     </ComponentGroup>
 		<ComponentGroup Id="LICENSES" Directory="LICENSESFOLDER">
 			<Component Guid="008f98bc-24ac-472f-8db5-1cb7075a500a">

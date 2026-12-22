@@ -6,23 +6,23 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall the current version to install this older version. Setup will now exit." AllowSameVersionUpgrades="yes"/>
 		<Media Id="1" EmbedCab="yes" Cabinet="cab1"/>
 
-		<!-- The port, kept across upgrades: a value passed to the installer wins over the one stored in the settings key
-		     (Components.wxs, SettingsComponent), which wins over the machine-wide variable earlier installers set. -->
+		<!-- The port, kept across upgrades. WriteSettings (the extension's write-settings command, config.WriteInstallerSettings) stores the port passed to
+		     the installer, else keeps the one in the settings key, else uses 8085. It runs as SYSTEM: the key is readable by
+		     SYSTEM and Administrators only, and an installer started by double-click reads with the user's limited token even
+		     after the UAC prompt. Earlier installers kept the port in a machine-wide variable, which every user may read, so
+		     AppSearch picks that up and hands it over like a passed port. -->
 		<Property Id="STEADYBIT_EXTENSION_PORT" Secure="yes"/>
-		<Property Id="STORED_STEADYBIT_EXTENSION_PORT">
-			<RegistrySearch Id="StoredPort" Root="HKLM" Key="SOFTWARE\Steadybit GmbH\SteadybitWindowsHostExtension\Environment" Name="STEADYBIT_EXTENSION_PORT" Type="raw"/>
-		</Property>
 		<Property Id="LEGACY_STEADYBIT_EXTENSION_PORT">
 			<RegistrySearch Id="LegacyPort" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Session Manager\Environment" Name="STEADYBIT_EXTENSION_PORT" Type="raw"/>
 		</Property>
-		<SetProperty Action="RestoreStoredPort" Id="STEADYBIT_EXTENSION_PORT" Value="[STORED_STEADYBIT_EXTENSION_PORT]" After="AppSearch" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
-		<SetProperty Action="RestoreLegacyPort" Id="STEADYBIT_EXTENSION_PORT" Value="[LEGACY_STEADYBIT_EXTENSION_PORT]" After="RestoreStoredPort" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
-		<SetProperty Action="DefaultPort" Id="STEADYBIT_EXTENSION_PORT" Value="8085" After="RestoreLegacyPort" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
+		<SetProperty Action="RestoreLegacyPort" Id="STEADYBIT_EXTENSION_PORT" Value="[LEGACY_STEADYBIT_EXTENSION_PORT]" After="AppSearch" Sequence="execute" Condition="NOT STEADYBIT_EXTENSION_PORT"/>
+		<CustomAction Id="WriteSettings" FileRef="ExtensionExe" ExeCommand="write-settings [STEADYBIT_EXTENSION_PORT]" Execute="deferred" Impersonate="no" Return="check"/>
 
 		<!-- C:\ProgramData\Steadybit GmbH holds the extension log (and the agent's state and log). ProgramData lets every user
 		     read files and create new ones, so the extension restricts it to SYSTEM and Administrators (exthostwindows.LockDataFolder). -->
 		<CustomAction Id="LockDataFolder" FileRef="ExtensionExe" ExeCommand="lock-data-folder" Execute="deferred" Impersonate="no" Return="check"/>
 		<InstallExecuteSequence>
+			<Custom Action="WriteSettings" Before="StartServices" Condition="NOT REMOVE~=&quot;ALL&quot;"/>
 			<Custom Action="LockDataFolder" Before="StartServices" Condition="NOT REMOVE~=&quot;ALL&quot;"/>
 		</InstallExecuteSequence>
 

@@ -36,7 +36,7 @@ Restart-Service SteadybitWindowsHostExtension
 Remove-ItemProperty $settings -Name STEADYBIT_LOG_LEVEL
 ```
 
-The installer writes `STEADYBIT_EXTENSION_PORT` there (default `8085`, or the value passed as `msiexec /i <msi> STEADYBIT_EXTENSION_PORT=<port>`) and keeps all other values. Upgrades, repairs and uninstalls keep the key. Installers before this change set the port as a machine-wide environment variable; an upgrade moves it into the key.
+The installer writes `STEADYBIT_EXTENSION_PORT` there: the value passed as `msiexec /i <msi> STEADYBIT_EXTENSION_PORT=<port>`, else the one already there, else `8085`. It keeps all other values. Upgrades, repairs and uninstalls keep the key. Installers before this change set the port as a machine-wide environment variable; an upgrade moves it into the key.
 
 ## Installation
 
