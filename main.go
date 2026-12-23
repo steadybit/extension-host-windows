@@ -6,6 +6,9 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -15,6 +18,7 @@ import (
 	"github.com/steadybit/discovery-kit/go/discovery_kit_api"
 	"github.com/steadybit/discovery-kit/go/discovery_kit_sdk"
 	"github.com/steadybit/extension-host-windows/config"
+	"github.com/steadybit/extension-host-windows/datafolder"
 	"github.com/steadybit/extension-host-windows/exthostwindows"
 	"github.com/steadybit/extension-host-windows/exthostwindows/utils"
 	"github.com/steadybit/extension-kit/extbuild"
@@ -26,7 +30,22 @@ import (
 	"github.com/steadybit/extension-kit/extsignals"
 )
 
+// The installer runs the extension with this argument as SYSTEM, after installing the service and before starting it.
+const prepareInstallArgument = "--prepare-install"
+
 func main() {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 2 || os.Args[1] != prepareInstallArgument {
+			fmt.Printf("Usage: %s [%s]\n", filepath.Base(os.Args[0]), prepareInstallArgument)
+			os.Exit(2)
+		}
+		if err := datafolder.Prepare(datafolder.Path, os.Stdout); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	extlogging.InitZeroLog()
 
 	// Export OpenTelemetry traces when an OTLP endpoint is configured, so an
