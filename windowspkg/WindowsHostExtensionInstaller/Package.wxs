@@ -6,6 +6,16 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall the current version to install this older version. Setup will now exit." AllowSameVersionUpgrades="yes"/>
 		<Media Id="1" EmbedCab="yes" Cabinet="cab1"/>
 
+		<!-- Runs the extension as SYSTEM between installing and starting the service, to create the folder for its log file
+		     so that only SYSTEM and administrators can change it (see the datafolder package). Windows Installer does not
+		     create the folder itself, as it would follow a link a user created at its path before the installation. A
+		     deferred WixQuietExec reads its command line from the property named like the action. -->
+		<SetProperty Id="PrepareDataFolder" Value="&quot;[#ExtensionExe]&quot; --prepare-install" Before="PrepareDataFolder" Sequence="execute"/>
+		<CustomAction Id="PrepareDataFolder" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSUFFIX)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check"/>
+		<InstallExecuteSequence>
+			<Custom Action="PrepareDataFolder" After="InstallServices" Condition="NOT REMOVE"/>
+		</InstallExecuteSequence>
+
     <Feature Id="Main">
       <ComponentGroupRef Id="WDNA" />
       <ComponentGroupRef Id="LICENSES" />

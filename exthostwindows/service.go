@@ -17,6 +17,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/steadybit/extension-host-windows/datafolder"
 	"github.com/steadybit/extension-kit/exthttp"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -25,8 +26,7 @@ import (
 )
 
 var serviceName = "SteadybitExtensionHostWindows"
-var applicationDataPath = filepath.Join(os.Getenv("ProgramData"), "Steadybit GmbH")
-var logFilePath = filepath.Join(applicationDataPath, "extension-host-windows.log")
+var logFilePath = filepath.Join(datafolder.Path, datafolder.LogFileName)
 
 // waitHint is in milliseconds. Startup includes WMI queries; stopping rolls back
 // running actions.
@@ -111,10 +111,8 @@ func newExtensionService(stopHandler func()) (*extensionService, error) {
 		log: elog,
 	}
 
-	if err = os.MkdirAll(applicationDataPath, 0755); err != nil {
-		_ = elog.Error(1, fmt.Sprintf("Failed to create log directory: %v", err))
-	}
-
+	// The installer creates the folder (datafolder.Prepare). Creating it here would give it the access control list
+	// of ProgramData, which lets any user add files to it.
 	logFile, err := os.OpenFile(
 		logFilePath,
 		os.O_APPEND|os.O_CREATE|os.O_WRONLY,
