@@ -11,7 +11,7 @@
 		     create the folder itself, as it would follow a link a user created at its path before the installation. A
 		     deferred WixQuietExec reads its command line from the property named like the action. -->
 		<SetProperty Id="PrepareDataFolder" Value="&quot;[#ExtensionExe]&quot; --prepare-install" Before="PrepareDataFolder" Sequence="execute"/>
-		<CustomAction Id="PrepareDataFolder" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSUFFIX)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check"/>
+		<CustomAction Id="PrepareDataFolder" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check"/>
 		<InstallExecuteSequence>
 			<Custom Action="PrepareDataFolder" After="InstallServices" Condition="NOT REMOVE"/>
 		</InstallExecuteSequence>
