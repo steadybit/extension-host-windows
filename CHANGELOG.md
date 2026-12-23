@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.4
+
+- fix: the log file moved to `%PROGRAMDATA%\Steadybit GmbH\Steadybit Windows Host Extension\extension-host-windows.log`, in a folder the installer creates so that only SYSTEM and administrators can open it. Before, the extension wrote it to `%PROGRAMDATA%\Steadybit GmbH`, where any user can read it and create files. Log files of earlier versions stay where they are. If the new folder already exists and is not owned by SYSTEM or an administrator, the installer renames it to `...untrusted-<timestamp>`; if it is a link, the installation fails
+
 ## v0.7.3
 
 ### Dependency updates

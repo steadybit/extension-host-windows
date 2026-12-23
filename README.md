@@ -82,7 +82,7 @@ Restrict access to port `8085` to the agent's host, for example with a Windows F
 
 ## Troubleshooting
 
-In case of problems, the extension logs are always a good starting point for investigation. They are available as Windows application events or in the logfile `%PROGRAMDATA%/Steadybit GmbH/extension-host-windows.log`.
+In case of problems, the extension logs are always a good starting point for investigation. They are available as Windows application events or in the logfile `%PROGRAMDATA%/Steadybit GmbH/Steadybit Windows Host Extension/extension-host-windows.log`.
 
 ### Extension can not be reached
 
@@ -107,7 +107,7 @@ Restart-Service SteadybitWindowsHostExtension
 
 ```powershell
 # follow the extension log
-Get-Content "$env:ProgramData\Steadybit GmbH\extension-host-windows.log" -Wait -Tail 50
+Get-Content "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\extension-host-windows.log" -Wait -Tail 50
 # the latest entries of the Windows application event log
 Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "SteadybitExtensionHostWindows" } -MaxEvents 20 | Format-List TimeCreated, LevelDisplayName, Message
 ```
@@ -135,7 +135,7 @@ sc.exe query SteadybitWinDivert
 windivertctl.exe list
 # which traffic does the attack match? The extension logs "starting wdna.exe" with the mode, the duration and the
 # path of the filter file, which contains the WinDivert filter (https://reqrypt.org/windivert-doc.html#filter_language)
-Select-String "starting wdna.exe" "$env:ProgramData\Steadybit GmbH\extension-host-windows.log" | Select-Object -Last 1
+Select-String "starting wdna.exe" "$env:ProgramData\Steadybit GmbH\Steadybit Windows Host Extension\extension-host-windows.log" | Select-Object -Last 1
 # print the filter, with the path from the log line above. The file only exists while the attack is running
 Get-Content "C:\path\from\the\log\wdna-filter-123456.txt"
 # end a network attack by hand, in case one is left over
