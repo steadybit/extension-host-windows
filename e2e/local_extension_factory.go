@@ -26,6 +26,10 @@ type LocalExtensionFactory struct {
 
 func (f *LocalExtensionFactory) Create(ctx context.Context, e Environment) error {
 	start := time.Now()
+	// The build under test is instrumented, so the e2e run can collect coverage; release builds are not.
+	if err := os.Setenv("BUILD_WITH_COVERAGE", "true"); err != nil {
+		return err
+	}
 	out, err := e.ExecuteProcess(ctx, "make", "artifact")
 	printOutput(out)
 	if err != nil {

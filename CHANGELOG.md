@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: release binaries are no longer built with coverage instrumentation; it was meant for e2e test builds only
+
 ## v0.7.4
 
 ### Dependency updates
